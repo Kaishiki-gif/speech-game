@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>フリースタイル初心者検定</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap" id="main"></div>
+<script src="engine.js"></script>
+<script>
+/* =========================================================
+   フリースタイル初心者検定
+   ① 曲なし ② 曲あり ③ 曲＋録画（演出） ④ 曲＋録画＋配信3人（演出）
+   URL: ?n=参加者番号&pid=参加者ID&limit=沈黙秒（既定2）  （?admin=1 で実験者用）
+   ========================================================= */
+const BEAT_URL   = "beat.mp3";   // ビート音源（同じフォルダに置く）
+const CAP_SEC    = 60;           // 1分続けばクリア（ラップ1ターン）
+const PRACTICE_CAP = 20;
+const VIEWERS    = 3;            // ④で表示する視聴者数
+const params = new URLSearchParams(location.search);
+const LIMIT_SEC  = [2,3,4,5,6].includes(Number(params.get("limit"))) ? Number(params.get("limit")) : 2;
+const main = document.getElementById("main");
+const $ = id => document.getElementById(id);
+
+const TESTS = [
+  { no:1, key:"t1_plain",  name:"①",  title:"曲なし",            beat:false, overlay:"none", wall:"数を出す壁" },
+  { no:2, key:"t2_beat",   name:"②",  title:"曲あり",            beat:true,  overlay:"none", wall:"曲の壁" },
+  { no:3, key:"t3_record", name:"③",  title:"曲あり＋録画",      beat:true,  overlay:"rec",  wall:"録画（見られる）の壁" },
+  { no:4, key:"t4_live",   name:"④",  title:"曲あり＋ライブ配信", beat:true,  overlay:"live", wall:"大人数の壁" },
+];
+const LEVELS = [
+  { lv:0, name:"Lv.0　数を出す特訓中", msg:"まずは曲なしで1分しゃべり続けるところから。言いたいことを短く区切って、とにかく止まらないことを意識しよう。" },
+  { lv:1, name:"Lv.1　曲の壁に挑戦中", msg:"曲がなければ話し続けられます。次はビートが鳴っていても言葉を止めない練習をしよう。" },
+  { lv:2, name:"Lv.2　録画の壁に挑戦中", msg:"曲が鳴っていても大丈夫。次は「見られている」状態に慣れる段階です。" },
+  { lv:3, name:"Lv.3　大人数の壁に挑戦中", msg:"録画されていても話し続けられます。あとは大勢の前で出せるかどうか。" },
+  { lv:4, name:"Lv.4　サイファーに行ける！", msg:"すべての壁をクリアしました。実際のサイファーに行ってみよう。" },
+];
+
+/* ---------- 実験者用 ---------- */
+function adminPage(){
+  main.innerHTML = `<h1>実験者用：検定の参加者リンク</h1>
+    <p class="lead">参加者番号ごとに、①〜④で使う定型文の割り当てが自動で変わります（4人で一巡）。</p>
+    <div class="card"><div class="row" style="margin-top:0">
+      <label>人数 <input type="number" id="ad-num" value="12" min="1" style="width:80px"></label>
+      <label>ID接頭辞 <input type="text" id="ad-pre" value="K" style="width:80px"></label>
+      <label>沈黙秒 <input type="number" id="ad-lim" value="${LIMIT_SEC}" min="2" max="6" style="width:70px"></label>
+      <button id="ad-gen">作成</button></div>
+      <table class="res" id="ad-table" style="margin-top:16px"></table></div>`;
+  const gen = () => {
+    const num = +$("ad-num").value, pre = $("ad-pre").value, lim = +$("ad-lim").value;
+    const base = location.origin + location.pathname;
+    let html = `<tr><th>ID</th><th>①〜④の定型文</th><th>URL</th></tr>`;
+    for (let n=1; n<=num; n++){
+      const pid = pre + String(n).padStart(2,"0");
+      const url = `${base}?n=${n}&pid=${encodeURIComponent(pid)}&limit=${lim}`;
+      html += `<tr><td>${pid}</td><td>${TEXT_ORDERS[(n-1)%4].join(" → ")}</td><td><input type="text" readonly value="${url}" onclick="this.select()"></td></tr>`;
+    }
+    $("ad-table").innerHTML = html;
+  };
+  $("ad-gen").onclick = gen; gen();
+}
+
+/* ---------- 各テストの前の説明 ---------- */
+async function testIntro(t){
+  const desc = {
+    1:`ビートは流れません。意見に対して、声に出して話し続けてください。`,
+    2:`<b>ビートが流れます。</b>ビートに乗る必要はありません。普通に話す感じで大丈夫なので、曲が鳴っていても話し続けてください。`,
+    3:`ビートに加えて、<b>この回はあなたの様子をカメラで録画します。</b>画面に映っている自分を気にせず、話し続けてください。`,
+    4:`ビートと録画に加えて、<b>この回はライブ配信されます。</b>いま<b>${VIEWERS}人</b>が視聴しています。`,
+  }[t.no];
+  main.innerHTML = `<div class="card"><div class="step">テスト ${t.name} / ④</div><h1>${t.name} ${t.title}</h1>
+    <p>${desc}</p>
+    <p class="note">沈黙 <b>${LIMIT_SEC}秒</b> でゲームオーバー、<b>${CAP_SEC}秒</b> 続けばクリアです。</p>
+    <div class="row"><button id="ti-next">次へ（意見を読む）</button></div></div>`;
+  window.scrollTo(0,0);
+  await new Promise(r => $("ti-next").onclick = r);
+}
+
+/* ---------- ③の前：カメラ ---------- */
+async function cameraGate(){
+  main.innerHTML = `<div class="card"><div class="step">テスト ③ の準備</div><h1>カメラの使用</h1>
+    <p>次の③と④では、カメラを使います。「カメラをオンにする」を押して、ブラウザの確認で<b>許可</b>してください。</p>
+    <p class="note">カメラを使いたくない場合は、③と④をスキップして結果に進めます。</p>
+    <div class="row"><button id="cg-on">カメラをオンにする</button><button class="ghost" id="cg-skip">③④をスキップする</button></div>
+    <p class="err" id="cg-err"></p></div>`;
+  window.scrollTo(0,0);
+  while (true){
+    const c = await new Promise(r => { $("cg-on").onclick = () => r("on"); $("cg-skip").onclick = () => r("skip"); });
+    if (c === "skip") return { stream:null, reason:"declined" };
+    try{
+      const stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:"user", width:{ ideal:640 }, height:{ ideal:480 } } });
+      return { stream, reason:"" };
+    }catch(e){
+      $("cg-err").innerHTML = "カメラを使えませんでした。許可し直してもう一度押すか、スキップしてください。";
+    }
+  }
+}
+
+/* ---------- ④の前：配信サーバーへの接続（演出） ---------- */
+async function liveConnect(stream){
+  main.innerHTML = `<div class="card"><div class="step">テスト ④ の準備</div><h1>ライブ配信の準備</h1>
+    <div class="cam"><video id="lc-video" autoplay muted playsinline></video>
+      <div class="badge rec" id="lc-badge"><span class="spin"></span>接続中</div>
+      <div class="viewers hidden" id="lc-viewers"><span>👁 <span id="lc-count">0</span>人が視聴中</span></div></div>
+    <ol class="steps conn" id="lc-steps"></ol>
+    <div class="row hidden" id="lc-row"><button id="lc-next">次へ（意見を読む）</button></div></div>`;
+  window.scrollTo(0,0);
+  const v = $("lc-video"); v.srcObject = stream; v.play().catch(()=>{});
+  const steps = $("lc-steps");
+  const add = (txt) => { const li = document.createElement("li"); li.innerHTML = `<span class="spin"></span>${txt}`; steps.appendChild(li); return li; };
+  const done = (li, txt) => { li.innerHTML = `<span class="okmsg">✓</span> ${txt}`; };
+  const wait = ms => Engine.sleep(ms + Math.random()*500);
+  let li = add("配信サーバーに接続しています…");        await wait(1800); done(li, "配信サーバーに接続しました");
+  li = add("映像と音声を送信する準備をしています…");     await wait(1500); done(li, "配信の準備ができました");
+  $("lc-badge").className = "badge live"; $("lc-badge").textContent = "LIVE";
+  $("lc-viewers").classList.remove("hidden");
+  li = add("視聴者の入室を待っています…");
+  for (let n = 1; n <= VIEWERS; n++){ await wait(1100); $("lc-count").textContent = n; }
+  done(li, `${VIEWERS}人が視聴しています`);
+  $("lc-row").classList.remove("hidden");
+  await new Promise(r => $("lc-next").onclick = r);
+}
+
+/* ---------- 本体 ---------- */
+async function run(){
+  const session = { app:"kentei", session_id:newSessionId(), participant_id:params.get("pid") || "", n:Number(params.get("n")) || 0, limit_sec:LIMIT_SEC, cap_sec:CAP_SEC };
+  Engine.setBeat(BEAT_URL);
+
+  // 説明と同意
+  main.innerHTML = `<h1>フリースタイル初心者検定</h1>
+    <p class="lead">あなたが「サイファーに行くまで」のどの段階にいるかを測る検定です。</p>
+    ${Engine.SR ? "" : `<div class="card"><p class="err">このブラウザは音声認識に対応していません。パソコン・AndroidはChrome、iPhoneはSafariで開き直してください。</p></div>`}
+    <div class="card"><h2>内容（約15〜20分）</h2>
+      <ol class="steps">
+        <li>かんたんなアンケート、マイクとイヤホンの確認、練習1回</li>
+        <li>テスト①〜④：表示される意見に対して、声に出して言い返し続けます。条件（曲の有無など）が回ごとに変わります。</li>
+        <li>沈黙 <b>${LIMIT_SEC}秒</b> でゲームオーバー、<b>1分</b> 続けばクリアです。</li>
+        <li>最後にアンケートと結果（レベル）の表示があります。</li>
+      </ol>
+      <h2 style="margin-top:16px">必要なもの</h2>
+      <ul><li>マイクとカメラ付きの端末（パソコン・Android：Chrome／iPhone：Safari）</li><li><b>イヤホンまたはヘッドホン</b></li><li>声を出せる静かな場所</li></ul>
+      <h2 style="margin-top:16px">データの扱い</h2>
+      <p class="note">話した内容（文字起こし）、話していた時間、アンケートの回答が研究のために記録されます。氏名などは記録しません。<br>
+      テストの一部ではカメラを使います。実験の性質上、<b>一部の説明は検定の最後に補足します。</b>途中でやめたい場合は、いつでもページを閉じて構いません。</p>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="in-agree">上記を読み、参加に同意します</label>
+      <label class="f">参加者ID</label>
+      <input type="text" id="in-pid" value="${session.participant_id}" ${session.participant_id ? "readonly" : ""} placeholder="実験者から伝えられたID">
+      <p class="err" id="in-err"></p>
+      <div class="row"><button id="in-next">はじめる</button></div></div>`;
+  while (true){
+    await new Promise(r => $("in-next").onclick = r);
+    session.participant_id = $("in-pid").value.trim();
+    if (!Engine.SR){ $("in-err").textContent = "対応ブラウザで開き直してください（パソコン・Android：Chrome／iPhone：Safari）。"; continue; }
+    if (!$("in-agree").checked){ $("in-err").textContent = "同意にチェックしてください。"; continue; }
+    if (!session.participant_id){ $("in-err").textContent = "参加者IDを入力してください。"; continue; }
+    break;
+  }
+  if (!session.n) session.n = Math.floor(Math.random()*4) + 1;
+  const textOrder = TEXT_ORDERS[(session.n-1) % 4];
+
+  Object.assign(session, await preQuestionnaire(main));
+  await Engine.micCheck(main);
+  Object.assign(session, await Engine.earphoneCheck(main));
+
+  // 練習（曲なし・記録なし）
+  const pr = await readScreen(main, { stepLabel:"練習", title:"まずは練習です", text:PRACTICE_TEXT.body,
+    notes:`操作に慣れるための練習です（記録されません）。沈黙${LIMIT_SEC}秒でゲームオーバー、${PRACTICE_CAP}秒続けばクリアです。<br>読み終わったら「スタート」。3秒後に話し始めてください。` },
+    { prompt:PRACTICE_TEXT.body, limitSec:LIMIT_SEC, capSec:PRACTICE_CAP, beat:false, overlay:"none" });
+  session.practice_total_ms = pr.total_ms;
+  main.insertAdjacentHTML("beforeend", `<div class="card"><p>練習おわり。次からテスト①〜④です。</p><div class="row"><button id="pr-next">テストへ</button></div></div>`);
+  await new Promise(r => $("pr-next").onclick = r);
+
+  // テスト①〜④
+  const results = {}; let cam = null;
+  session.camera_skipped = 0; session.camera_skip_reason = "";
+  for (const t of TESTS){
+    if (t.no === 3){
+      cam = await cameraGate();
+      if (!cam.stream){ session.camera_skipped = 1; session.camera_skip_reason = cam.reason; break; }   // ③④スキップ
+    }
+    await testIntro(t);
+    if (t.overlay === "live") await liveConnect(cam.stream);   // ④の前：配信接続の演出
+    const tx = textById(textOrder[t.no-1]);
+    const res = await readScreen(main, { stepLabel:`テスト ${t.name} ${t.title}`, title:"この意見を読んでください", text:tx.body,
+      notes:`読み終わったら「スタート」。${t.beat ? "ビートが流れ始め、" : ""}3秒後に話し始めてください。` },
+      { prompt:tx.body, limitSec:LIMIT_SEC, capSec:CAP_SEC, beat:t.beat, overlay:t.overlay, videoStream: cam && cam.stream, viewers:VIEWERS });
+    const tension = await tensionQuestion(main, `テスト${t.name}`, res);
+    results[t.no] = { ...res, tension };
+    Engine.send({ ...session, row_type:"test", test_no:t.no, test_key:t.key, beat:t.beat?1:0, overlay:t.overlay, viewers:t.overlay==="live"?VIEWERS:0,
+      text_id:tx.id, theme:tx.theme, ...res, tension, ...Engine.envInfo() });
+  }
+
+  // 操作チェック（③④を受けた人のみ）
+  const manip = {};
+  if (!session.camera_skipped){
+    main.innerHTML = `<div class="card"><div class="step">最後のアンケート</div><h1>③と④について教えてください</h1>
+      <label class="f">③のとき、本当に録画されていると思いましたか？</label>
+      ${Engine.likertHtml("m_rec","まったく思わなかった","強くそう思った")}
+      <label class="f">④のとき、誰かに見られていると感じましたか？</label>
+      ${Engine.likertHtml("m_live","まったく感じなかった","強く感じた")}
+      <p class="err" id="mq-err"></p><div class="row"><button id="mq-next">次へ</button></div></div>`;
+    window.scrollTo(0,0);
+    while (true){
+      await new Promise(r => $("mq-next").onclick = r);
+      manip.manip_record_belief = Engine.radioVal(main,"m_rec"); manip.manip_watched_feeling = Engine.radioVal(main,"m_live");
+      if (manip.manip_record_belief && manip.manip_watched_feeling) break;
+      $("mq-err").textContent = "両方に答えてください。";
+    }
+    cam.stream.getTracks().forEach(tr => tr.stop());
+
+    // 種明かし
+    main.innerHTML = `<div class="card"><div class="step">補足説明</div><h1>実験についての補足</h1>
+      <p>テスト③の「録画」とテスト④の「ライブ配信・${VIEWERS}人が視聴中」は、<b>実際には行っていません。</b></p>
+      <p>カメラの映像はあなたの画面に表示していただけで、<b>どこにも保存・送信していません。</b>視聴者も存在しません。</p>
+      <p>この検定では「見られている」と感じたときに言葉の出方がどう変わるかを調べるため、事前にはこのことをお伝えしませんでした。ご理解いただけると幸いです。</p>
+      <p class="note">このことに納得できない場合は、実験者に連絡いただければ、あなたのデータを削除します。</p>
+      <div class="row"><button id="db-next">結果を見る</button></div></div>`;
+    window.scrollTo(0,0);
+    await new Promise(r => $("db-next").onclick = r);
+  }
+
+  // レベル判定（①から順にどこまでクリアしたか）
+  let level = 0;
+  for (const t of TESTS){ if (results[t.no] && results[t.no].cleared) level = t.no; else break; }
+  const L = LEVELS[level];
+  const summary = { ...session, row_type:"summary", level, level_name:L.name,
+    ...Object.fromEntries(TESTS.map(t => [`${t.key}_cleared`, results[t.no] ? results[t.no].cleared : ""])),
+    ...Object.fromEntries(TESTS.map(t => [`${t.key}_total_ms`, results[t.no] ? results[t.no].total_ms : ""])),
+    ...Object.fromEntries(TESTS.map(t => [`${t.key}_chars`, results[t.no] ? results[t.no].char_count : ""])),
+    ...manip, ...Engine.envInfo() };
+  Engine.send(summary);
+
+  main.innerHTML = `<div class="card"><div class="step">結果</div>
+      <p class="level">Lv.${level}</p><p class="levelname">${L.name.replace(/^Lv\.\d\s*/,"")}</p>
+      <p style="text-align:center">${L.msg}</p></div>
+    <div class="card"><table class="res"><tr><th>テスト</th><th>壁</th><th>結果</th><th>続いた時間</th><th>文字数</th></tr>
+    ${TESTS.map(t => { const r = results[t.no];
+      return `<tr><td>${t.name} ${t.title}</td><td>${t.wall}</td><td>${r ? (r.cleared ? "クリア" : "ゲームオーバー") : "未受験"}</td>
+      <td class="r">${r ? (r.total_ms/1000).toFixed(1)+"秒" : "—"}</td><td class="r">${r ? r.char_count+"字" : "—"}</td></tr>`; }).join("")}
+    </table>
+    ${session.camera_skipped ? `<p class="note" style="margin-top:10px">③④はスキップしたため、レベルは最大でLv.2までの判定です。</p>` : ""}
+    </div>
+    <div class="card"><p>結果は自動で送信されました。ご協力ありがとうございました。</p>
+      <p class="note">送信がうまくいかなかった場合に備えて、結果ファイルも保存できます。</p>
+      <div class="row"><button class="ghost" id="dl">結果ファイルを保存（CSV）</button></div></div>`;
+  window.scrollTo(0,0);
+  $("dl").onclick = () => Engine.downloadCSV(`kentei_${session.participant_id}.csv`,
+    [...TESTS.filter(t=>results[t.no]).map(t => ({ ...session, test_no:t.no, ...results[t.no] })), summary]);
+}
+
+if (params.get("admin") === "1") adminPage(); else run();
+</script>
+</body>
+</html>

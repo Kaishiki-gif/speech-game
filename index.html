@@ -3,556 +3,124 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>しゃべり続けチャレンジ</title>
-<style>
-  :root{
-    --bg:#f6f4ef; --card:#ffffff; --ink:#1d1d1f; --sub:#6b6b70; --line:#e3dfd6;
-    --accent:#2f5d8a; --accent-soft:#e6eef6; --ok:#2e7d4f; --warn:#c98a1a; --bad:#c0392b;
-  }
-  *{box-sizing:border-box}
-  html,body{margin:0;background:var(--bg);color:var(--ink);
-    font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",system-ui,sans-serif;line-height:1.7}
-  .wrap{max-width:760px;margin:0 auto;padding:32px 20px 60px}
-  h1{font-size:1.5rem;margin:0 0 4px}
-  h2{font-size:1.15rem;margin:0 0 12px}
-  .lead{color:var(--sub);margin:0 0 24px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px;margin-bottom:18px}
-  .hidden{display:none!important}
-  label{display:block;font-weight:600;margin:14px 0 6px}
-  input[type=text]{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:1rem}
-  .opts{display:grid;gap:10px}
-  .opt{border:1px solid var(--line);border-radius:10px;padding:12px 14px;cursor:pointer;display:flex;gap:10px;align-items:flex-start;margin:0;font-weight:400}
-  .opt:hover{border-color:var(--accent)}
-  .opt input{margin-top:6px}
-  .opt .tag{font-size:.75rem;color:var(--accent);font-weight:700}
-  .opt .txt{font-size:.92rem}
-  .seg{display:flex;gap:8px}
-  .seg label{margin:0;flex:1;border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center;cursor:pointer;font-weight:700}
-  .seg input{display:none}
-  .seg input:checked + span{color:#fff}
-  .seg label:has(input:checked){background:var(--accent);border-color:var(--accent);color:#fff}
-  button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:12px 22px;cursor:pointer;background:var(--accent);color:#fff}
-  button.ghost{background:transparent;color:var(--accent);border:1px solid var(--accent)}
-  button:disabled{opacity:.45;cursor:not-allowed}
-  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:18px}
-  .note{font-size:.85rem;color:var(--sub)}
-  .err{color:var(--bad);font-weight:600}
-  ol.steps{padding-left:1.3em;margin:0}
-  ol.steps li{margin-bottom:6px}
-
-  /* meter */
-  .meter{position:relative;height:18px;background:#eee;border-radius:9px;overflow:hidden;margin-top:8px}
-  .meter .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--ok);transition:width .05s}
-  .meter .thr{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--bad)}
-  .voicedot{display:inline-block;width:12px;height:12px;border-radius:50%;background:#ccc;vertical-align:middle;margin-right:6px}
-  .voicedot.on{background:var(--ok)}
-
-  /* prompt */
-  .prompt{font-size:1.2rem;line-height:1.9;padding:20px 22px;background:var(--accent-soft);border-radius:12px;border-left:5px solid var(--accent)}
-  .prompt.small{font-size:1rem;padding:14px 16px}
-
-  /* game */
-  .hud{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}
-  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;text-align:center}
-  .stat .k{font-size:.8rem;color:var(--sub)}
-  .stat .v{font-size:2.4rem;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2}
-  .stat .v small{font-size:1rem;font-weight:600;color:var(--sub)}
-  .lifebar{height:26px;background:#eee;border-radius:13px;overflow:hidden;position:relative}
-  .lifebar .fill{height:100%;width:100%;background:var(--ok)}
-  .lifelabel{display:flex;justify-content:space-between;font-size:.85rem;color:var(--sub);margin-top:4px}
-  .transcript{min-height:90px;max-height:200px;overflow:auto;font-size:.95rem;background:#fbfaf7;border:1px dashed var(--line);border-radius:10px;padding:12px;margin-top:14px}
-  .transcript .interim{color:var(--sub)}
-  .count{font-size:5rem;font-weight:800;text-align:center;color:var(--accent)}
-  .gameover{text-align:center;font-size:2rem;font-weight:800;color:var(--bad);margin:0 0 10px}
-
-  table.res{width:100%;border-collapse:collapse;font-size:.95rem}
-  table.res td{padding:7px 4px;border-bottom:1px solid var(--line)}
-  table.res td:last-child{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
-  textarea{width:100%;min-height:80px;font:inherit;font-size:.85rem;padding:10px;border:1px solid var(--line);border-radius:8px}
-</style>
+<title>しゃべり続けチャレンジ（予備実験）</title>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="wrap">
-
-  <!-- ============ 0. 実験者用リンク作成 (?admin=1) ============ -->
-  <section id="s-admin" class="hidden">
-    <h1>実験者用：参加者リンクの作成</h1>
-    <p class="lead">条件を選ぶと、参加者に送るURLができます。このURLを開いた参加者は条件を変更できません。</p>
-    <div class="card">
-      <label>定型文</label>
-      <div class="opts" id="admin-texts"></div>
-      <label>ゲームオーバーまでの沈黙時間</label>
-      <div class="seg" id="admin-limits"></div>
-      <label>参加者ID（任意・空欄なら参加者が入力）</label>
-      <input type="text" id="admin-pid" placeholder="例：P01">
-      <label>生成されたURL</label>
-      <textarea id="admin-url" readonly></textarea>
-      <div class="row"><button id="admin-copy">URLをコピー</button><span class="note" id="admin-copied"></span></div>
-    </div>
-  </section>
-
-  <!-- ============ 1. 説明 ============ -->
-  <section id="s-intro">
-    <h1>しゃべり続けチャレンジ</h1>
-    <p class="lead">表示される意見に対して、声に出して自由に言い返してください。<br>黙ってしまうとゲームオーバーです。</p>
-
-    <div class="card" id="browser-warn" style="display:none">
-      <p class="err">このブラウザは音声認識に対応していません。</p>
-      <p class="note">パソコンの <b>Google Chrome</b>（または Microsoft Edge）で開き直してください。</p>
-    </div>
-
-    <div class="card">
-      <h2>ルール</h2>
-      <ol class="steps">
-        <li>画面に表示される「ある人の意見」を読みます。</li>
-        <li>スタートしたら、その意見に対してあなたの考えを<b>声に出して</b>話し続けてください。賛成・反対どちらでも構いません。</li>
-        <li>話が途切れて <b id="rule-limit">4</b> 秒たつとゲームオーバーです。話している限り、時間制限はありません。</li>
-        <li>話した文字数が画面に表示されます。できるだけ長く、たくさん話してみてください。</li>
-      </ol>
-      <p class="note">静かな場所で、マイク付きのパソコンでご参加ください。話した内容は文字として記録されます。</p>
-    </div>
-
-    <div class="card" id="config-card">
-      <label for="pid">参加者ID</label>
-      <input type="text" id="pid" placeholder="実験者から伝えられたIDを入力">
-
-      <div id="free-config">
-        <label>定型文を選ぶ</label>
-        <div class="opts" id="texts"></div>
-        <label>ゲームオーバーまでの沈黙時間</label>
-        <div class="seg" id="limits"></div>
-      </div>
-      <div class="row">
-        <button id="to-mic">次へ（マイクの確認）</button>
-      </div>
-      <p class="err" id="intro-err"></p>
-    </div>
-  </section>
-
-  <!-- ============ 2. マイク確認 ============ -->
-  <section id="s-mic" class="hidden">
-    <h1>マイクの確認</h1>
-    <div class="card">
-      <p id="mic-status">マイクの使用を許可してください…</p>
-      <div id="mic-ui" class="hidden">
-        <p class="note">① まず<b>2秒ほど黙って</b>いてください（周りの音を測っています）。<br>② そのあと「あー」「こんにちは」など声を出し、<span class="voicedot on"></span>緑の丸が点くことを確認してください。</p>
-        <div class="meter"><div class="fill" id="mic-fill"></div><div class="thr" id="mic-thr"></div></div>
-        <p><span class="voicedot" id="mic-dot"></span><span id="mic-dot-label">無音</span></p>
-        <label>感度（話しても緑にならないときは「高く」、黙っていても緑になるときは「低く」）</label>
-        <input type="range" id="sens" min="-10" max="10" step="1" value="0" style="width:100%">
-        <div class="row"><button id="to-read" disabled>確認できた（次へ）</button></div>
-      </div>
-      <p class="err" id="mic-err"></p>
-    </div>
-  </section>
-
-  <!-- ============ 3. 読む ============ -->
-  <section id="s-read" class="hidden">
-    <h1>この意見を読んでください</h1>
-    <div class="card">
-      <div class="prompt" id="read-prompt"></div>
-      <p class="note" style="margin-top:14px">読み終わったら「スタート」を押してください。3秒のカウントダウンの後、すぐに話し始めてください。<br>沈黙 <b class="limit-text"></b> 秒でゲームオーバーです。</p>
-      <div class="row"><button id="start">スタート</button></div>
-    </div>
-  </section>
-
-  <!-- ============ 4. カウントダウン ============ -->
-  <section id="s-count" class="hidden">
-    <div class="card"><div class="count" id="count">3</div></div>
-  </section>
-
-  <!-- ============ 5. ゲーム ============ -->
-  <section id="s-game" class="hidden">
-    <div class="prompt small" id="game-prompt"></div>
-    <div class="hud">
-      <div class="stat"><div class="k">話した文字数</div><div class="v"><span id="g-chars">0</span><small> 字</small></div></div>
-      <div class="stat"><div class="k">経過時間</div><div class="v"><span id="g-time">0.0</span><small> 秒</small></div></div>
-    </div>
-    <div class="lifebar"><div class="fill" id="g-life"></div></div>
-    <div class="lifelabel"><span><span class="voicedot" id="g-dot"></span><span id="g-state">話してください</span></span><span>沈黙 <span id="g-silence">0.0</span> / <span class="limit-text"></span> 秒</span></div>
-    <div class="transcript" id="g-trans"></div>
-  </section>
-
-  <!-- ============ 6. 結果 ============ -->
-  <section id="s-result" class="hidden">
-    <div class="card">
-      <p class="gameover">GAME OVER</p>
-      <p style="text-align:center;margin:0" class="note" id="r-wait">文字数を集計しています…</p>
-      <table class="res" id="r-table"></table>
-    </div>
-    <div class="card">
-      <h2>話した内容</h2>
-      <div class="transcript" id="r-trans"></div>
-    </div>
-    <div class="card" id="r-send-card">
-      <h2>結果の送信</h2>
-      <p id="r-send-status" class="note"></p>
-      <div class="row">
-        <button id="r-download" class="ghost">結果ファイルを保存（CSV）</button>
-        <button id="r-json" class="ghost">JSONで保存</button>
-      </div>
-      <p class="note">送信できなかった場合は、保存したファイルを実験者に送ってください。</p>
-    </div>
-    <div class="card" id="r-retry-card">
-      <div class="row" style="margin-top:0"><button id="r-retry">もう一度やる</button></div>
-    </div>
-  </section>
-
-</div>
-
+<div class="wrap" id="main"></div>
+<script src="engine.js"></script>
 <script>
 /* =========================================================
-   設定
+   予備実験：沈黙 2秒・3秒・4秒 を1人で連続実施（各1分上限）
+   URL: ?n=参加者番号&pid=参加者ID   （?admin=1 で実験者用リンク作成）
    ========================================================= */
-// Google スプレッドシートに自動送信したい場合は、Apps Script の
-// ウェブアプリURLをここに貼り付けてください（空欄なら送信しない）。
-const ENDPOINT = "https://script.google.com/macros/s/AKfycbw81cpPMRgalMTcT6R05VORLLHxjkC8mv4HSSNLxCDuFParg5eCxCWZ-XM0RRIcPIY/exec";
-
-const TEXTS = [
-  { id:"A1", theme:"学歴なんていらない",
-    body:"学歴なんて、もういらない時代だ。大学で四年間座っているより、社会に出て手を動かした方がよほど力がつく。企業の採用も実力重視に変わりつつあるし、ネットを使えば何でも独学できる。肩書きにしがみつく人ほど、中身がないものだ。" },
-  { id:"A2", theme:"学歴なんていらない",
-    body:"正直、学歴に意味なんてないと思う。いい大学を出ても仕事ができない人はいくらでもいるし、高卒で起業して成功した人もたくさんいる。偏差値で人の価値を測るなんて時代遅れだ。大事なのは学校名じゃなく、何ができるかだろう。" },
-  { id:"B1", theme:"紙の本なんてしょうもない",
-    body:"紙の本なんて、正直しょうもない。重いし、場所を取るし、検索もできない。電子書籍ならスマホ一台で何千冊も持ち歩けて、文字の大きさも自由に変えられる。それでも紙にこだわるのは、ただの懐古趣味かカッコつけにすぎない。" },
-  { id:"B2", theme:"紙の本なんてしょうもない",
-    body:"今どき紙の本を買う意味が分からない。電子書籍の方が安いし、発売日にすぐ読めるし、読み終わっても部屋が散らからない。紙の匂いがいいとか言う人もいるけど、それは内容と関係ない。本の価値は中身であって、紙じゃない。" },
-];
-const LIMITS = [2, 4, 6];
-const PAUSE_MIN_MS = 250;      // これ以上の無音を「ポーズ」として記録
-const SPEECH_ON_FRAMES = 2;    // 連続何フレーム有声なら発話開始とみなすか（雑音対策）
-const TICK_MS = 30;
-
-/* =========================================================
-   状態
-   ========================================================= */
+const CAP_SEC = 60, PRACTICE_CAP = 20, PRACTICE_LIMIT = 4;
+const LIMIT_ORDERS = [[2,3,4],[2,4,3],[3,2,4],[3,4,2],[4,2,3],[4,3,2]];
 const params = new URLSearchParams(location.search);
-const locked = params.get("lock") === "1";
-const state = {
-  pid: params.get("pid") || "",
-  textId: TEXTS.some(t=>t.id===params.get("text")) ? params.get("text") : "A1",
-  limit: LIMITS.includes(Number(params.get("limit"))) ? Number(params.get("limit")) : 4,
-  attempt: 0,
-};
-let audio = null;       // {ctx, analyser, stream, buf}
-let noiseDb = -60, sensOffset = 0;
-let rec = null, recActive = false, gameRunning = false;
-let finals = [], interim = "";
-let game = null;
+const main = document.getElementById("main");
 
-const $ = id => document.getElementById(id);
-const show = id => { document.querySelectorAll("section").forEach(s=>s.classList.add("hidden")); $(id).classList.remove("hidden"); window.scrollTo(0,0); };
-const textById = id => TEXTS.find(t=>t.id===id);
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-
-/* =========================================================
-   画面：実験者用
-   ========================================================= */
-function buildChoices(container, name, onChange, current){
-  container.innerHTML = "";
-  TEXTS.forEach(t=>{
-    const l = document.createElement("label"); l.className="opt";
-    l.innerHTML = `<input type="radio" name="${name}" value="${t.id}" ${t.id===current?"checked":""}>
-      <div><div class="tag">${t.id}｜${t.theme}（${[...t.body].length}字）</div><div class="txt">${t.body}</div></div>`;
-    l.querySelector("input").addEventListener("change", e=>onChange(e.target.value));
-    container.appendChild(l);
-  });
-}
-function buildLimits(container, name, onChange, current){
-  container.innerHTML = "";
-  LIMITS.forEach(s=>{
-    const l = document.createElement("label");
-    l.innerHTML = `<input type="radio" name="${name}" value="${s}" ${s===current?"checked":""}><span>${s} 秒</span>`;
-    l.querySelector("input").addEventListener("change", e=>onChange(Number(e.target.value)));
-    container.appendChild(l);
-  });
+function conditionsFor(n){
+  const limits = LIMIT_ORDERS[(n-1) % 6];
+  const texts = TEXT_ORDERS[(n-1) % 4].slice(0,3);
+  return limits.map((l,i)=>({ limit:l, text:texts[i] }));
 }
 
-if (params.get("admin") === "1") {
-  const a = { text:"A1", limit:4 };
-  const upd = () => {
+/* ---------- 実験者用 ---------- */
+function adminPage(){
+  main.innerHTML = `<h1>実験者用：予備実験の参加者リンク</h1>
+    <p class="lead">参加者番号ごとに、沈黙秒数の順番と定型文が自動で割り当てられます（12人で全順番が2回ずつ）。</p>
+    <div class="card"><div class="row" style="margin-top:0">
+      <label>人数 <input type="number" id="ad-num" value="12" min="1" style="width:90px"></label>
+      <label>ID接頭辞 <input type="text" id="ad-pre" value="P" style="width:90px"></label>
+      <button id="ad-gen">作成</button></div>
+      <table class="res" id="ad-table" style="margin-top:16px"></table></div>`;
+  const gen = () => {
+    const num = +document.getElementById("ad-num").value, pre = document.getElementById("ad-pre").value;
     const base = location.origin + location.pathname;
-    const q = new URLSearchParams({ text:a.text, limit:a.limit, lock:"1" });
-    const pid = $("admin-pid").value.trim(); if (pid) q.set("pid", pid);
-    $("admin-url").value = base + "?" + q.toString();
-  };
-  buildChoices($("admin-texts"), "atext", v=>{a.text=v;upd();}, a.text);
-  buildLimits($("admin-limits"), "alimit", v=>{a.limit=v;upd();}, a.limit);
-  $("admin-pid").addEventListener("input", upd);
-  $("admin-copy").onclick = async ()=>{ try{ await navigator.clipboard.writeText($("admin-url").value); $("admin-copied").textContent="コピーしました"; }catch{ $("admin-url").select(); } };
-  upd(); show("s-admin");
-}
-
-/* =========================================================
-   画面：説明
-   ========================================================= */
-if (!SR) $("browser-warn").style.display = "block";
-$("pid").value = state.pid;
-if (locked) {
-  $("free-config").classList.add("hidden");
-  if (state.pid) $("pid").readOnly = true;
-} else {
-  buildChoices($("texts"), "text", v=>{state.textId=v;}, state.textId);
-  buildLimits($("limits"), "limit", v=>{state.limit=v; refreshLimitText();}, state.limit);
-}
-function refreshLimitText(){
-  $("rule-limit").textContent = state.limit;
-  document.querySelectorAll(".limit-text").forEach(e=>e.textContent=state.limit);
-}
-refreshLimitText();
-
-$("to-mic").onclick = async () => {
-  state.pid = $("pid").value.trim();
-  if (!state.pid) { $("intro-err").textContent = "参加者IDを入力してください。"; return; }
-  if (!SR) { $("intro-err").textContent = "このブラウザでは実施できません。Chromeで開いてください。"; return; }
-  $("intro-err").textContent = "";
-  show("s-mic");
-  await setupMic();
-};
-
-/* =========================================================
-   マイク・音量検出
-   ========================================================= */
-function levelDb(){
-  audio.analyser.getFloatTimeDomainData(audio.buf);
-  let s = 0; for (const v of audio.buf) s += v*v;
-  const rms = Math.sqrt(s / audio.buf.length);
-  return 20 * Math.log10(rms + 1e-9);
-}
-const threshold = () => Math.max(noiseDb + 12, -55) - sensOffset;
-
-async function setupMic(){
-  if (audio) { startMicCheck(); return; }
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:true, noiseSuppression:true, autoGainControl:true } });
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const src = ctx.createMediaStreamSource(stream);
-    const analyser = ctx.createAnalyser(); analyser.fftSize = 1024;
-    src.connect(analyser);
-    audio = { ctx, analyser, stream, buf: new Float32Array(analyser.fftSize) };
-    startMicCheck();
-  } catch (e) {
-    $("mic-status").textContent = "";
-    $("mic-err").textContent = "マイクが使えませんでした。ブラウザのアドレスバー左の設定からマイクを「許可」にして、ページを再読み込みしてください。";
-  }
-}
-
-function startMicCheck(){
-  $("mic-status").textContent = "周りの音を測定中…（黙っていてください）";
-  $("mic-ui").classList.remove("hidden");
-  const samples = []; const t0 = performance.now();
-  let heard = 0, calibrated = false;
-  const loop = setInterval(()=>{
-    if ($("s-mic").classList.contains("hidden")) { clearInterval(loop); return; }
-    const db = levelDb();
-    if (!calibrated) {
-      samples.push(db);
-      if (performance.now() - t0 > 2000) {
-        samples.sort((a,b)=>a-b);
-        noiseDb = samples[Math.floor(samples.length*0.5)];
-        calibrated = true;
-        $("mic-status").textContent = "測定完了。声を出して、緑の丸が点くか確認してください。";
-      }
+    let html = `<tr><th>ID</th><th>順番（沈黙秒・定型文）</th><th>URL</th></tr>`;
+    for (let n=1; n<=num; n++){
+      const pid = pre + String(n).padStart(2,"0");
+      const url = `${base}?n=${n}&pid=${encodeURIComponent(pid)}`;
+      html += `<tr><td>${pid}</td><td>${conditionsFor(n).map(c=>`${c.limit}秒・${c.text}`).join(" → ")}</td><td><input type="text" readonly value="${url}" onclick="this.select()"></td></tr>`;
     }
-    const pct = v => Math.min(100, Math.max(0, (v + 80) / 80 * 100));
-    $("mic-fill").style.width = pct(db) + "%";
-    $("mic-thr").style.left = pct(threshold()) + "%";
-    const on = calibrated && db > threshold();
-    $("mic-dot").classList.toggle("on", on);
-    $("mic-dot-label").textContent = on ? "声を検出中" : "無音";
-    if (on) { heard++; if (heard > 8) $("to-read").disabled = false; }
-  }, 50);
-}
-$("sens").oninput = e => { sensOffset = Number(e.target.value); };
-
-$("to-read").onclick = () => {
-  const t = textById(state.textId);
-  $("read-prompt").textContent = t.body;
-  $("game-prompt").textContent = t.body;
-  refreshLimitText();
-  show("s-read");
-};
-
-/* =========================================================
-   音声認識（文字数カウント用）
-   ========================================================= */
-function cleanText(s){ return s.replace(/[\s、。，．,.！？!?「」『』（）()・…ー〜~]/g, ""); }
-function charCount(){ return [...cleanText(finals.map(f=>f.text).join("") + interim)].length; }
-
-function startRecognition(){
-  rec = new SR();
-  rec.lang = "ja-JP"; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
-  rec.onresult = ev => {
-    let im = "";
-    for (let i = ev.resultIndex; i < ev.results.length; i++) {
-      const r = ev.results[i];
-      if (r.isFinal) finals.push({ t: Math.round(performance.now() - (game ? game.start : 0)), text: r[0].transcript });
-      else im += r[0].transcript;
-    }
-    interim = im;
-    renderTranscript($("g-trans"));
-    $("g-chars").textContent = charCount();
+    document.getElementById("ad-table").innerHTML = html;
   };
-  rec.onerror = ev => { if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { recActive = false; alert("音声認識が許可されていません。マイクの許可を確認してください。"); } };
-  rec.onend = () => { if (recActive) { try { rec.start(); } catch(e){} } else if (rec._onStopped) rec._onStopped(); };
-  recActive = true;
-  rec.start();
-}
-function stopRecognition(){
-  return new Promise(res=>{
-    if (!rec) return res();
-    recActive = false;
-    const done = () => { if (interim) { finals.push({ t:-1, text: interim }); interim = ""; } res(); };
-    rec._onStopped = done;
-    try { rec.stop(); } catch(e){ done(); }
-    setTimeout(done, 2500);   // 念のためのタイムアウト
-  });
-}
-function renderTranscript(el){
-  el.innerHTML = "";
-  const f = document.createElement("span"); f.textContent = finals.map(x=>x.text).join(" ");
-  const i = document.createElement("span"); i.className="interim"; i.textContent = interim ? " " + interim : "";
-  el.append(f, i); el.scrollTop = el.scrollHeight;
+  document.getElementById("ad-gen").onclick = gen; gen();
 }
 
-/* =========================================================
-   ゲーム本体
-   ========================================================= */
-$("start").onclick = () => {
-  show("s-count");
-  let n = 3; $("count").textContent = n;
-  finals = []; interim = "";
-  startRecognition();           // カウントダウン中に認識を立ち上げておく
-  const cd = setInterval(()=>{
-    n--;
-    if (n > 0) { $("count").textContent = n; return; }
-    clearInterval(cd);
-    finals = []; interim = "";  // カウントダウン中の音は無効
-    beginGame();
-  }, 1000);
-};
+/* ---------- 本体 ---------- */
+async function run(){
+  const session = { app:"pilot", session_id:newSessionId(), participant_id:params.get("pid") || "", n:Number(params.get("n")) || 0 };
 
-function beginGame(){
-  state.attempt++;
-  const now = performance.now();
-  game = { start: now, startedAt: new Date().toISOString(), lastVoice: now, voicedRun: 0,
-           speaking: false, firstVoiceMs: null, pauses: [], voicedMs: 0 };
-  $("g-chars").textContent = "0"; $("g-trans").innerHTML = "";
-  gameRunning = true;
-  show("s-game");
-  const limitMs = state.limit * 1000;
-  game.timer = setInterval(()=>{
-    const t = performance.now();
-    const db = levelDb();
-    const voiced = db > threshold();
-    if (voiced) {
-      game.voicedRun++;
-      if (game.voicedRun >= SPEECH_ON_FRAMES) {
-        const gap = t - game.lastVoice;
-        if (game.firstVoiceMs === null) game.firstVoiceMs = Math.round(t - game.start);
-        else if (gap >= PAUSE_MIN_MS) game.pauses.push({ at: Math.round(game.lastVoice - game.start), ms: Math.round(gap) });
-        game.voicedMs += Math.min(gap, TICK_MS);
-        game.lastVoice = t;
-        game.speaking = true;
-      }
-    } else { game.voicedRun = 0; game.speaking = false; }
-
-    const silence = t - game.lastVoice;
-    const remain = Math.max(0, 1 - silence / limitMs);
-    const bar = $("g-life");
-    bar.style.width = (remain*100) + "%";
-    bar.style.background = remain > .5 ? "var(--ok)" : remain > .25 ? "var(--warn)" : "var(--bad)";
-    $("g-silence").textContent = (silence/1000).toFixed(1);
-    $("g-time").textContent = ((t - game.start)/1000).toFixed(1);
-    $("g-dot").classList.toggle("on", game.speaking);
-    $("g-state").textContent = game.speaking ? "話しています" : "話し続けて！";
-
-    if (silence >= limitMs) endGame(game.lastVoice + limitMs);
-  }, TICK_MS);
-}
-
-async function endGame(overAt){
-  if (!gameRunning) return;
-  gameRunning = false;
-  clearInterval(game.timer);
-  show("s-result");
-  $("r-wait").style.display = "block"; $("r-table").innerHTML = "";
-  await stopRecognition();
-  $("r-wait").style.display = "none";
-
-  const g = game, t = textById(state.textId);
-  const totalMs = Math.round(overAt - g.start);
-  const talkMs = Math.round(g.lastVoice - g.start);
-  const chars = charCount();
-  const p = g.pauses.map(x=>x.ms);
-  const pauseStat = th => p.filter(v=>v>=th).length;
-  const result = {
-    participant_id: state.pid,
-    attempt: state.attempt,
-    text_id: t.id, theme: t.theme,
-    limit_sec: state.limit,
-    started_at: g.startedAt,
-    total_ms: totalMs,                                   // 開始〜ゲームオーバー
-    talk_span_ms: g.firstVoiceMs === null ? 0 : talkMs,  // 開始〜最後の発声
-    first_voice_latency_ms: g.firstVoiceMs,              // 開始から最初の発声まで
-    voiced_ms: Math.round(g.voicedMs),                   // 声が出ていた合計時間（目安）
-    char_count: chars,
-    chars_per_min: talkMs > 0 ? +(chars / (talkMs/60000)).toFixed(1) : 0,
-    pause_count_250ms: p.length,
-    pause_count_1s: pauseStat(1000),
-    pause_count_2s: pauseStat(2000),
-    pause_max_ms: p.length ? Math.max(...p) : 0,
-    pause_mean_ms: p.length ? Math.round(p.reduce((a,b)=>a+b,0)/p.length) : 0,
-    noise_floor_db: +noiseDb.toFixed(1),
-    sensitivity: sensOffset,
-    transcript: finals.map(f=>f.text).join(" "),
-    pauses_json: JSON.stringify(g.pauses),
-    finals_json: JSON.stringify(finals),
-    user_agent: navigator.userAgent,
-  };
-  state.lastResult = result;
-
-  const rows = [
-    ["話した文字数", chars + " 字"],
-    ["続いた時間", (totalMs/1000).toFixed(1) + " 秒"],
-    ["話し始めまで", g.firstVoiceMs === null ? "—" : (g.firstVoiceMs/1000).toFixed(1) + " 秒"],
-    ["1分あたりの文字数", result.chars_per_min + " 字/分"],
-    ["1秒以上の間（ま）", result.pause_count_1s + " 回"],
-    ["最長の間（ま）", (result.pause_max_ms/1000).toFixed(1) + " 秒"],
-  ];
-  $("r-table").innerHTML = rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("");
-  renderTranscript($("r-trans"));
-  if (locked) $("r-retry-card").classList.add("hidden");
-  sendResult(result);
-}
-
-/* =========================================================
-   結果の保存・送信
-   ========================================================= */
-async function sendResult(r){
-  const st = $("r-send-status");
-  if (!ENDPOINT) { st.textContent = "下のボタンから結果ファイルを保存してください。"; return; }
-  st.textContent = "送信中…";
-  try {
-    await fetch(ENDPOINT, { method:"POST", mode:"no-cors", headers:{ "Content-Type":"text/plain;charset=utf-8" }, body: JSON.stringify(r) });
-    st.innerHTML = "<b style='color:var(--ok)'>結果を送信しました。ご協力ありがとうございました。</b>";
-  } catch(e) {
-    st.innerHTML = "<span class='err'>送信に失敗しました。</span>下のボタンで保存し、実験者に送ってください。";
+  // 説明
+  main.innerHTML = `<h1>しゃべり続けチャレンジ</h1>
+    <p class="lead">表示される意見に対して、声に出して自由に言い返してください。黙ってしまうとゲームオーバーです。</p>
+    ${Engine.SR ? "" : `<div class="card"><p class="err">このブラウザは音声認識に対応していません。パソコンはChrome、iPhoneはSafari、AndroidはChromeで開き直してください。</p></div>`}
+    <div class="card"><h2>流れ（約10〜15分）</h2>
+      <ol class="steps">
+        <li>かんたんなアンケート</li>
+        <li>マイクの確認</li>
+        <li>練習を1回</li>
+        <li>本番を3回（毎回ちがう意見が出ます）</li>
+      </ol>
+      <h2 style="margin-top:16px">ルール</h2>
+      <ol class="steps">
+        <li>表示される「ある人の意見」を読み、スタート後にあなたの考えを<b>声に出して</b>話し続けてください。賛成・反対どちらでも構いません。</li>
+        <li>話が途切れて一定の秒数がたつとゲームオーバーです。秒数は回ごとに変わります。</li>
+        <li><b>1分</b>話し続けられたらクリアです。</li>
+      </ol>
+      <p class="note">静かな場所でご参加ください。パソコン（Chrome）、iPhone（Safari）、Android（Chrome）で受けられます。話した内容は文字として記録されます。</p>
+      <label class="f">参加者ID</label>
+      <input type="text" id="in-pid" value="${session.participant_id}" ${session.participant_id ? "readonly" : ""} placeholder="実験者から伝えられたID">
+      <p class="err" id="in-err"></p>
+      <div class="row"><button id="in-next">はじめる</button></div></div>`;
+  while (true){
+    await new Promise(r => document.getElementById("in-next").onclick = r);
+    session.participant_id = document.getElementById("in-pid").value.trim();
+    if (!Engine.SR) { document.getElementById("in-err").textContent = "対応ブラウザで開き直してください（パソコン・Android：Chrome／iPhone：Safari）。"; continue; }
+    if (session.participant_id) break;
+    document.getElementById("in-err").textContent = "参加者IDを入力してください。";
   }
+  if (!session.n) session.n = Math.floor(Math.random()*12) + 1;
+  const conds = conditionsFor(session.n);
+
+  Object.assign(session, await preQuestionnaire(main));
+  await Engine.micCheck(main);
+
+  // 練習
+  const pr = await readScreen(main, { stepLabel:"練習", title:"まずは練習です",
+    text:PRACTICE_TEXT.body,
+    notes:`操作に慣れるための練習です（記録されません）。沈黙${PRACTICE_LIMIT}秒でゲームオーバー、${PRACTICE_CAP}秒続けばクリアです。<br>読み終わったら「スタート」。3秒後に話し始めてください。` },
+    { prompt:PRACTICE_TEXT.body, limitSec:PRACTICE_LIMIT, capSec:PRACTICE_CAP, beat:false, overlay:"none" });
+  main.insertAdjacentHTML("beforeend", `<div class="card"><p>練習おわり。次から本番です。</p><div class="row"><button id="pr-next">本番へ</button></div></div>`);
+  await new Promise(r => document.getElementById("pr-next").onclick = r);
+
+  // 本番 3回
+  const rows = [];
+  for (let i=0; i<conds.length; i++){
+    const c = conds[i], t = textById(c.text);
+    const res = await readScreen(main, { stepLabel:`本番 ${i+1} / ${conds.length}`, title:"この意見を読んでください",
+      text:t.body,
+      notes:`今回は <b>沈黙 ${c.limit}秒</b> でゲームオーバー、<b>${CAP_SEC}秒</b> 続けばクリアです。<br>読み終わったら「スタート」。3秒後に話し始めてください。` },
+      { prompt:t.body, limitSec:c.limit, capSec:CAP_SEC, beat:false, overlay:"none" });
+    const tension = await tensionQuestion(main, `本番${i+1}`, res);
+    const row = { ...session, row_type:"round", round:i+1, condition:`silence_${c.limit}s`, limit_sec:c.limit, cap_sec:CAP_SEC,
+      text_id:t.id, theme:t.theme, ...res, tension, practice_total_ms:pr.total_ms, ...Engine.envInfo() };
+    rows.push(row); Engine.send(row);
+  }
+
+  // 終了
+  main.innerHTML = `<div class="card"><h1>おつかれさまでした！</h1>
+    <p>結果は自動で送信されました。ご協力ありがとうございました。</p>
+    <table class="res"><tr><th>回</th><th>沈黙</th><th>結果</th><th>続いた時間</th><th>文字数</th></tr>
+    ${rows.map(r=>`<tr><td>${r.round}</td><td>${r.limit_sec}秒</td><td>${r.cleared?"クリア":"ゲームオーバー"}</td><td class="r">${(r.total_ms/1000).toFixed(1)}秒</td><td class="r">${r.char_count}字</td></tr>`).join("")}
+    </table>
+    <p class="note" style="margin-top:14px">送信がうまくいかなかった場合に備えて、結果ファイルも保存できます。実験者から求められたら送ってください。</p>
+    <div class="row"><button class="ghost" id="dl">結果ファイルを保存（CSV）</button></div></div>`;
+  document.getElementById("dl").onclick = () => Engine.downloadCSV(`pilot_${session.participant_id}.csv`, rows);
 }
-function download(name, content, type){
-  const blob = new Blob([content], { type });
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
-}
-function fname(ext){ const r = state.lastResult; return `result_${r.participant_id}_${r.text_id}_${r.limit_sec}s_${r.attempt}.${ext}`; }
-$("r-download").onclick = () => {
-  const r = state.lastResult; const keys = Object.keys(r);
-  const esc = v => `"${String(v ?? "").replace(/"/g,'""')}"`;
-  download(fname("csv"), "﻿" + keys.map(esc).join(",") + "\n" + keys.map(k=>esc(r[k])).join(",") + "\n", "text/csv");
-};
-$("r-json").onclick = () => download(fname("json"), JSON.stringify(state.lastResult, null, 2), "application/json");
-$("r-retry").onclick = () => { $("to-read").onclick(); };
+
+if (params.get("admin") === "1") adminPage(); else run();
 </script>
 </body>
 </html>

@@ -1,0 +1,104 @@
+:root{
+  --bg:#f6f4ef; --card:#ffffff; --ink:#1d1d1f; --sub:#6b6b70; --line:#e3dfd6;
+  --accent:#2f5d8a; --accent-soft:#e6eef6; --ok:#2e7d4f; --warn:#c98a1a; --bad:#c0392b;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",system-ui,sans-serif;line-height:1.7}
+.wrap{max-width:760px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:1.45rem;margin:0 0 6px}
+h2{font-size:1.1rem;margin:0 0 12px}
+.lead{color:var(--sub);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;margin-bottom:16px}
+.hidden{display:none!important}
+.step{font-size:.8rem;font-weight:700;color:var(--accent);letter-spacing:.05em;margin-bottom:4px}
+label.f{display:block;font-weight:600;margin:16px 0 6px}
+input[type=text],input[type=number]{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:1rem}
+button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:12px 22px;cursor:pointer;background:var(--accent);color:#fff}
+button.ghost{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:18px}
+.note{font-size:.85rem;color:var(--sub)}
+.err{color:var(--bad);font-weight:600}
+.okmsg{color:var(--ok);font-weight:600}
+ol.steps{padding-left:1.3em;margin:0} ol.steps li{margin-bottom:6px}
+
+/* choices */
+.choices{display:grid;gap:8px}
+.choices label{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;font-weight:400}
+.choices label:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.likert{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.likert label{border:1px solid var(--line);border-radius:10px;padding:10px 4px;text-align:center;cursor:pointer;font-weight:700}
+.likert input{display:none}
+.likert label:has(input:checked){background:var(--accent);border-color:var(--accent);color:#fff}
+.likert-ends{display:flex;justify-content:space-between;font-size:.8rem;color:var(--sub);margin-top:4px}
+
+/* meter */
+.meter{position:relative;height:18px;background:#eee;border-radius:9px;overflow:hidden;margin-top:8px}
+.meter .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--ok);transition:width .05s}
+.meter .thr{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--bad)}
+.voicedot{display:inline-block;width:12px;height:12px;border-radius:50%;background:#ccc;vertical-align:middle;margin-right:6px}
+.voicedot.on{background:var(--ok)}
+
+/* prompt */
+.prompt{font-size:1.15rem;line-height:1.9;padding:18px 20px;background:var(--accent-soft);border-radius:12px;border-left:5px solid var(--accent)}
+.prompt.small{font-size:.98rem;padding:12px 14px}
+
+/* game */
+.hud{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center}
+.stat .k{font-size:.8rem;color:var(--sub)}
+.stat .v{font-size:2.3rem;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2}
+.stat .v small{font-size:1rem;font-weight:600;color:var(--sub)}
+.lifebar{height:24px;background:#eee;border-radius:12px;overflow:hidden}
+.lifebar .fill{height:100%;width:100%;background:var(--ok)}
+.lifelabel{display:flex;justify-content:space-between;font-size:.85rem;color:var(--sub);margin-top:4px}
+.transcript{min-height:80px;max-height:180px;overflow:auto;font-size:.95rem;background:#fbfaf7;border:1px dashed var(--line);border-radius:10px;padding:12px;margin-top:12px}
+.transcript .interim{color:var(--sub)}
+.count{font-size:5rem;font-weight:800;text-align:center;color:var(--accent)}
+.capbar{height:6px;background:#eee;border-radius:3px;overflow:hidden;margin-top:10px}
+.capbar .fill{height:100%;width:0;background:var(--accent)}
+
+/* camera overlay */
+.cam{position:relative;background:#111;border-radius:12px;overflow:hidden;aspect-ratio:16/9;max-height:300px;margin:0 auto 12px}
+.cam video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block}
+.badge{position:absolute;top:10px;padding:3px 10px;border-radius:6px;font-weight:800;font-size:.85rem;color:#fff}
+.badge.rec{left:10px;background:rgba(0,0,0,.55)}
+.badge.rec .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#ff3b30;margin-right:6px;animation:blink 1s steps(2,start) infinite}
+.badge.live{right:10px;background:#e0245e}
+.viewers{position:absolute;bottom:10px;right:10px;background:rgba(0,0,0,.55);color:#fff;border-radius:8px;padding:4px 10px;font-size:.85rem;display:flex;gap:8px;align-items:center}
+.viewers .av{width:22px;height:22px;border-radius:50%;display:inline-block;border:2px solid #fff;margin-left:-8px}
+.viewers .av:first-child{margin-left:0}
+@keyframes blink{to{visibility:hidden}}
+
+table.res{width:100%;border-collapse:collapse;font-size:.95rem}
+table.res td,table.res th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:left}
+table.res td.r{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.level{font-size:3rem;font-weight:800;text-align:center;color:var(--accent);margin:0}
+.levelname{text-align:center;font-weight:700;font-size:1.2rem;margin:0 0 8px}
+textarea{width:100%;min-height:80px;font:inherit;font-size:.85rem;padding:10px;border:1px solid var(--line);border-radius:8px}
+
+/* 接続演出 */
+.spin{display:inline-block;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;margin-right:8px;vertical-align:-1px;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+ol.conn{list-style:none;padding:0;margin:14px 0 0} ol.conn li{margin-bottom:6px}
+
+/* スマホ */
+@media (max-width:600px){
+  .wrap{padding:16px 12px 40px}
+  h1{font-size:1.2rem}
+  .card{padding:16px;border-radius:12px}
+  .prompt{font-size:1rem;padding:14px}
+  .prompt.small{font-size:.88rem;padding:10px 12px;line-height:1.7}
+  .hud{gap:8px;margin:10px 0}
+  .stat{padding:8px}
+  .stat .v{font-size:1.7rem}
+  .count{font-size:4rem}
+  .cam{aspect-ratio:4/3;max-height:240px}
+  .likert label{padding:12px 0}
+  button{padding:14px 18px;width:100%}
+  .row{flex-direction:column;align-items:stretch}
+  table.res{font-size:.82rem}
+  table.res td:nth-child(3){white-space:nowrap}
+  .transcript{max-height:120px}
+}
