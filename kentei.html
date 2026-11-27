@@ -20,7 +20,7 @@ const CAP_SEC    = 60;           // 1分続けばクリア（ラップ1ターン
 const PRACTICE_CAP = 20;
 const OPPONENT_URL = "opponent.mp4";  // ④の相手役の映像（しゃべっていない・聞いている映像。音声なしで再生）
 const params = new URLSearchParams(location.search);
-const LIMIT_SEC  = [2,3,4,5,6].includes(Number(params.get("limit"))) ? Number(params.get("limit")) : 2;
+const LIMIT_SEC  = [1,1.5,2,2.5,3,4,5,6].includes(Number(params.get("limit"))) ? Number(params.get("limit")) : 2;
 const main = document.getElementById("main");
 const $ = id => document.getElementById(id);
 
@@ -45,7 +45,7 @@ function adminPage(){
     <div class="card"><div class="row" style="margin-top:0">
       <label>人数 <input type="number" id="ad-num" value="12" min="1" style="width:80px"></label>
       <label>ID接頭辞 <input type="text" id="ad-pre" value="K" style="width:80px"></label>
-      <label>沈黙秒 <input type="number" id="ad-lim" value="${LIMIT_SEC}" min="2" max="6" style="width:70px"></label>
+      <label>沈黙秒 <input type="number" id="ad-lim" value="${LIMIT_SEC}" min="1" max="6" step="0.5" style="width:70px"></label>
       <button id="ad-gen">作成</button></div>
       <table class="res" id="ad-table" style="margin-top:16px"></table></div>`;
   const gen = () => {
@@ -141,8 +141,8 @@ async function run(){
   Object.assign(session, await Engine.earphoneCheck(main));
 
   // 練習（曲なし・記録なし）
-  const pr = await readScreen(main, { stepLabel:"練習", title:"まずは練習です", text:PRACTICE_TEXT.body,
-    notes:`操作に慣れるための練習です（記録されません）。沈黙${LIMIT_SEC}秒でゲームオーバー、${PRACTICE_CAP}秒続けばクリアです。<br>読み終わったら「スタート」。3秒後に話し始めてください。` },
+  const pr = await readScreen(main, { stepLabel:"練習", title:"まずは練習です",
+    notes:`操作に慣れるための練習です（記録されません）。沈黙${LIMIT_SEC}秒でゲームオーバー、${PRACTICE_CAP}秒続けばクリアです。` },
     { prompt:PRACTICE_TEXT.body, limitSec:LIMIT_SEC, capSec:PRACTICE_CAP, beat:false, overlay:"none" });
   session.practice_total_ms = pr.total_ms;
   main.insertAdjacentHTML("beforeend", `<div class="card"><p>練習おわり。次からテスト①〜④です。</p><div class="row"><button id="pr-next">テストへ</button></div></div>`);
@@ -159,8 +159,8 @@ async function run(){
     }
     await testIntro(t);
     const tx = textById(textOrder[t.no-1]);
-    const res = await readScreen(main, { stepLabel:`テスト ${t.name} ${t.title}`, title:"この意見に反論してください", text:tx.body,
-      notes:`読み終わったら「スタート」。${t.beat ? "ビートが流れ始め、" : ""}3秒後に話し始めてください。` },
+    const res = await readScreen(main, { stepLabel:`テスト ${t.name} ${t.title}`, title:"準備ができたらスタート",
+      notes:`${t.beat ? "スタートと同時にビートが流れ始めます。" : ""}沈黙 <b>${LIMIT_SEC}秒</b> でゲームオーバー、<b>${CAP_SEC}秒</b> 続けばクリアです。` },
       { prompt:tx.body, limitSec:LIMIT_SEC, capSec:CAP_SEC, beat:t.beat, overlay:t.overlay, videoStream: cam && cam.stream, opponentUrl:OPPONENT_URL });
     const post = await tensionQuestion(main, `テスト${t.name}`, res);
     results[t.no] = { ...res, ...post };

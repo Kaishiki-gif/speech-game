@@ -38,6 +38,8 @@ const textById = id => id === "P" ? PRACTICE_TEXT : TEXTS.find(t => t.id === id)
 const Engine = (() => {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const PAUSE_MIN_MS = 250, SPEECH_ON_FRAMES = 2, TICK_MS = 30;
+  const READ_SEC = 5;                // 意見の文章を見られる秒数（そのまま開始）
+  const SHOW_PROMPT_IN_ROUND = true;  // 話している間も文章を表示する
   // 「えー」「あのー」など（フィラー）：文字数に数えない
   const FILLER_RE = /(えーっと|えーと|えっと|えー+|エー+|あのー+|アノー+|あー+|アー+|うーん|うー+|ん[ーん]+|まー+|そのー+)/g;
   const st = { audio:null, noiseDb:-60, beatNoiseDb:null, sens:0, beat:null, beatUrl:null, vadMode:"vad" };
@@ -200,9 +202,12 @@ const Engine = (() => {
           <div class="badge rec"><span class="dot"></span>REC <span id="g-rectime">00:00</span></div></div>
       </div>` : "";
     el.innerHTML = `${camHtml}
-      <div id="g-count" class="card"><div class="count" id="g-num">3</div>${o.beat ? `<p class="note" style="text-align:center">ビートが流れています。0になったら話し始めてください。</p>` : ""}</div>
+      <div id="g-count" class="card"><h2 style="text-align:center">この意見に反論してください</h2>
+        <div class="prompt">${o.prompt}</div>
+        <div class="count" id="g-num">${READ_SEC}</div>
+        <p class="note" style="text-align:center">${o.beat ? "ビートが流れています。" : ""}「GO!」が出たら話し始めてください。文章は話している間も表示されます。</p></div>
       <div id="g-main" class="hidden">
-        <div class="prompt small">${o.prompt}</div>
+        ${SHOW_PROMPT_IN_ROUND ? `<div class="prompt small">${o.prompt}</div>` : ""}
         <div class="hud">
           <div class="stat"><div class="k">話した文字数</div><div class="v"><span id="g-chars">0</span><small> 字</small></div></div>
           <div class="stat"><div class="k">経過時間</div><div class="v"><span id="g-time">0.0</span><small> / ${o.capSec} 秒</small></div></div>
@@ -252,7 +257,7 @@ const Engine = (() => {
     });
 
     return new Promise(async resolve => {
-      for (let n = 3; n > 0; n--){ q(el,"#g-num").textContent = n; sfx("count"); await sleep(1000); }
+      for (let n = READ_SEC; n > 0; n--){ q(el,"#g-num").textContent = n; if (n <= 3) sfx("count"); await sleep(1000); }
       q(el,"#g-num").textContent = "GO!"; sfx("go"); await sleep(250);
       R.finals = []; R.interim = "";
       q(el,"#g-count").classList.add("hidden"); q(el,"#g-main").classList.remove("hidden");
@@ -376,7 +381,7 @@ const Engine = (() => {
   }
   function envInfo(){ return { device_type: MOBILE ? "mobile" : "pc", vad_mode: st.vadMode, user_agent:navigator.userAgent, noise_floor_db:+st.noiseDb.toFixed(1), beat_noise_db: st.beatNoiseDb==null ? "" : +st.beatNoiseDb.toFixed(1), sensitivity:st.sens }; }
 
-  return { SR, MOBILE, sfx, micCheck, earphoneCheck, setBeat, startBeat, runRound, likertHtml, choicesHtml, radioVal, send, downloadCSV, envInfo, sleep };
+  return { READ_SEC, SR, MOBILE, sfx, micCheck, earphoneCheck, setBeat, startBeat, runRound, likertHtml, choicesHtml, radioVal, send, downloadCSV, envInfo, sleep };
 })();
 
 /* ---------- 共通：事前アンケート ---------- */
@@ -418,10 +423,10 @@ async function tensionQuestion(el, label, result, textTheme){
 
 /* ---------- 共通：お題を読む画面 ---------- */
 // スタートを押した瞬間にラウンドを開始する（スマホの再生・音声認識の制限対策）
-function readScreen(el, { stepLabel, title, text, notes }, roundOpts){
+function readScreen(el, { stepLabel, title, notes }, roundOpts){
   el.innerHTML = `<div class="card"><div class="step">${stepLabel}</div><h1>${title}</h1>
-    <div class="prompt">${text}</div>
-    <p class="note" style="margin-top:12px">${notes}</p>
+    <p>${notes}</p>
+    <p class="note">「スタート」を押すと、反論する意見が表示され、<b>5秒後</b>にスタートします。文章は話している間も表示されたままです。</p>
     <div class="row"><button id="rs-start">スタート</button></div></div>`;
   window.scrollTo(0,0);
   return new Promise(resolve => el.querySelector("#rs-start").onclick = () => {

@@ -11,11 +11,11 @@
 <script src="engine.js"></script>
 <script>
 /* =========================================================
-   予備実験：沈黙 2秒・4秒・6秒 を1人で連続実施（各1分上限）
+   予備実験：沈黙 1.5秒・2秒・3秒 を1人で連続実施（各1分上限）
    URL: ?n=参加者番号&pid=参加者ID   （?admin=1 で実験者用リンク作成）
    ========================================================= */
 const CAP_SEC = 60, PRACTICE_CAP = 20, PRACTICE_LIMIT = 4;
-const LIMIT_ORDERS = [[2,4,6],[2,6,4],[4,2,6],[4,6,2],[6,2,4],[6,4,2]];
+const LIMIT_ORDERS = [[1.5,2,3],[1.5,3,2],[2,1.5,3],[2,3,1.5],[3,1.5,2],[3,2,1.5]];
 const params = new URLSearchParams(location.search);
 const main = document.getElementById("main");
 
@@ -90,8 +90,7 @@ async function run(){
 
   // 練習
   const pr = await readScreen(main, { stepLabel:"練習", title:"まずは練習です",
-    text:PRACTICE_TEXT.body,
-    notes:`操作に慣れるための練習です（記録されません）。沈黙${PRACTICE_LIMIT}秒でゲームオーバー、${PRACTICE_CAP}秒続けばクリアです。<br>読み終わったら「スタート」。3秒後に話し始めてください。` },
+    notes:`操作に慣れるための練習です（記録されません）。沈黙${PRACTICE_LIMIT}秒でゲームオーバー、${PRACTICE_CAP}秒続けばクリアです。` },
     { prompt:PRACTICE_TEXT.body, limitSec:PRACTICE_LIMIT, capSec:PRACTICE_CAP, beat:false, overlay:"none" });
   main.insertAdjacentHTML("beforeend", `<div class="card"><p>練習おわり。次から本番です。</p><div class="row"><button id="pr-next">本番へ</button></div></div>`);
   await new Promise(r => document.getElementById("pr-next").onclick = r);
@@ -100,9 +99,8 @@ async function run(){
   const rows = [];
   for (let i=0; i<conds.length; i++){
     const c = conds[i], t = textById(c.text);
-    const res = await readScreen(main, { stepLabel:`本番 ${i+1} / ${conds.length}`, title:"この意見に反論してください",
-      text:t.body,
-      notes:`今回は <b>沈黙 ${c.limit}秒</b> でゲームオーバー、<b>${CAP_SEC}秒</b> 続けばクリアです。<br>読み終わったら「スタート」。3秒後に話し始めてください。` },
+    const res = await readScreen(main, { stepLabel:`本番 ${i+1} / ${conds.length}`, title:`今回は 沈黙${c.limit}秒 でゲームオーバー`,
+      notes:`<b>沈黙 ${c.limit}秒</b> でゲームオーバー、<b>${CAP_SEC}秒</b> 続けばクリアです。` },
       { prompt:t.body, limitSec:c.limit, capSec:CAP_SEC, beat:false, overlay:"none" });
     const post = await tensionQuestion(main, `本番${i+1}`, res);
     const row = { ...session, row_type:"round", round:i+1, condition:`silence_${c.limit}s`, limit_sec:c.limit, cap_sec:CAP_SEC,
