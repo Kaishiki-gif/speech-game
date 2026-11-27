@@ -41,7 +41,7 @@ const LEVELS = [
 /* ---------- 実験者用 ---------- */
 function adminPage(){
   main.innerHTML = `<h1>実験者用：検定の参加者リンク</h1>
-    <p class="lead">参加者番号ごとに、①〜④で使う定型文の割り当てが自動で変わります（4人で一巡）。</p>
+    <p class="lead">参加者番号ごとに、①〜④で使うお題が自動で割り当てられます（①〜③は全部別テーマ、④は①と同じテーマの別の文。6人で一巡）。</p>
     <div class="card"><div class="row" style="margin-top:0">
       <label>人数 <input type="number" id="ad-num" value="12" min="1" style="width:80px"></label>
       <label>ID接頭辞 <input type="text" id="ad-pre" value="K" style="width:80px"></label>
@@ -55,7 +55,7 @@ function adminPage(){
     for (let n=1; n<=num; n++){
       const pid = pre + String(n).padStart(2,"0");
       const url = `${base}?n=${n}&pid=${encodeURIComponent(pid)}&limit=${lim}`;
-      html += `<tr><td>${pid}</td><td>${TEXT_ORDERS[(n-1)%4].join(" → ")}</td><td><input type="text" readonly value="${url}" onclick="this.select()"></td></tr>`;
+      html += `<tr><td>${pid}</td><td>${kenteiTexts(n).join(" → ")}</td><td><input type="text" readonly value="${url}" onclick="this.select()"></td></tr>`;
     }
     $("ad-table").innerHTML = html;
   };
@@ -65,7 +65,7 @@ function adminPage(){
 /* ---------- 各テストの前の説明 ---------- */
 async function testIntro(t){
   const desc = {
-    1:`ビートは流れません。意見に対して、声に出して話し続けてください。`,
+    1:`ビートは流れません。意見に対して、声に出して反論し続けてください。`,
     2:`<b>ビートが流れます。</b>ビートに乗る必要はありません。普通に話す感じで大丈夫なので、曲が鳴っていても話し続けてください。`,
     3:`ビートに加えて、<b>この回はあなたの様子をカメラで録画します。</b>画面に映っている自分を気にせず、話し続けてください。`,
     4:`ビートと録画に加えて、<b>この回はライブ配信されます。</b>いま<b>${VIEWERS}人</b>が視聴しています。`,
@@ -135,8 +135,9 @@ async function run(){
     <div class="card"><h2>内容（約15〜20分）</h2>
       <ol class="steps">
         <li>かんたんなアンケート、マイクとイヤホンの確認、練習1回</li>
-        <li>テスト①〜④：表示される意見に対して、声に出して言い返し続けます。条件（曲の有無など）が回ごとに変わります。</li>
+        <li>テスト①〜④：表示される意見に対して、<b>反対の立場で</b>声に出して反論し続けます（本心と違っても構いません）。条件（曲の有無など）が回ごとに変わります。</li>
         <li>沈黙 <b>${LIMIT_SEC}秒</b> でゲームオーバー、<b>1分</b> 続けばクリアです。</li>
+        <li><b>「えー」「あのー」は言わないようにしてください。</b>（言っても文字数には数えません）</li>
         <li>最後にアンケートと結果（レベル）の表示があります。</li>
       </ol>
       <h2 style="margin-top:16px">必要なもの</h2>
@@ -157,8 +158,8 @@ async function run(){
     if (!session.participant_id){ $("in-err").textContent = "参加者IDを入力してください。"; continue; }
     break;
   }
-  if (!session.n) session.n = Math.floor(Math.random()*4) + 1;
-  const textOrder = TEXT_ORDERS[(session.n-1) % 4];
+  if (!session.n) session.n = Math.floor(Math.random()*6) + 1;
+  const textOrder = kenteiTexts(session.n);
 
   Object.assign(session, await preQuestionnaire(main));
   await Engine.micCheck(main);
@@ -183,13 +184,13 @@ async function run(){
     await testIntro(t);
     if (t.overlay === "live") await liveConnect(cam.stream);   // ④の前：配信接続の演出
     const tx = textById(textOrder[t.no-1]);
-    const res = await readScreen(main, { stepLabel:`テスト ${t.name} ${t.title}`, title:"この意見を読んでください", text:tx.body,
+    const res = await readScreen(main, { stepLabel:`テスト ${t.name} ${t.title}`, title:"この意見に反論してください", text:tx.body,
       notes:`読み終わったら「スタート」。${t.beat ? "ビートが流れ始め、" : ""}3秒後に話し始めてください。` },
       { prompt:tx.body, limitSec:LIMIT_SEC, capSec:CAP_SEC, beat:t.beat, overlay:t.overlay, videoStream: cam && cam.stream, viewers:VIEWERS });
-    const tension = await tensionQuestion(main, `テスト${t.name}`, res);
-    results[t.no] = { ...res, tension };
+    const post = await tensionQuestion(main, `テスト${t.name}`, res);
+    results[t.no] = { ...res, ...post };
     Engine.send({ ...session, row_type:"test", test_no:t.no, test_key:t.key, beat:t.beat?1:0, overlay:t.overlay, viewers:t.overlay==="live"?VIEWERS:0,
-      text_id:tx.id, theme:tx.theme, ...res, tension, ...Engine.envInfo() });
+      text_id:tx.id, theme:tx.theme, ...res, ...post, ...Engine.envInfo() });
   }
 
   // 操作チェック（③④を受けた人のみ）

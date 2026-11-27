@@ -16,22 +16,30 @@ const TEXTS = [
     body:"紙の本なんて、正直しょうもない。重いし、場所を取るし、検索もできない。電子書籍ならスマホ一台で何千冊も持ち歩けて、文字の大きさも自由に変えられる。それでも紙にこだわるのは、ただの懐古趣味かカッコつけにすぎない。" },
   { id:"B2", theme:"紙の本なんてしょうもない",
     body:"今どき紙の本を買う意味が分からない。電子書籍の方が安いし、発売日にすぐ読めるし、読み終わっても部屋が散らからない。紙の匂いがいいとか言う人もいるけど、それは内容と関係ない。本の価値は中身であって、紙じゃない。" },
+  { id:"C1", theme:"都会vs田舎（都会派）",
+    body:"田舎に住む意味なんてない。電車は一時間に一本、買い物は車がないと行けないし、遊ぶ場所もない。仕事も少なくて給料も安い。自然がいいなんて言うけど、それは旅行で行けば十分だ。若いうちは都会に出るべきだ。" },
+  { id:"C2", theme:"都会vs田舎（田舎派）",
+    body:"都会なんて人が住むところじゃない。家賃は高いのに部屋は狭いし、毎朝満員電車でくたくただ。隣に誰が住んでいるかも知らない。便利さと引き換えに、心の余裕をなくしているだけだ。暮らすなら田舎の方がいい。" },
 ];
 const PRACTICE_TEXT = { id:"P", theme:"練習",
   body:"休みの日は、家でゴロゴロするのが一番だ。わざわざ出かけても人が多くて疲れるし、お金もかかる。家にいれば好きなときに寝られて、好きなものを食べられる。外に出る理由なんてない。" };
 
-// 4本の定型文の順番（ラテン方格：参加者番号で割り当て）
-const TEXT_ORDERS = [
-  ["A1","B1","A2","B2"],
-  ["B1","A2","B2","A1"],
-  ["A2","B2","A1","B1"],
-  ["B2","A1","B1","A2"],
-];
+// お題の割り当て（参加者番号 n から決定）
+//  テーマ順は A→B→C を n ごとにずらし、文の種類（1/2）は3人ごとに入れ替える
+const THEMES = ["A","B","C"];
+function themeRotation(n){ const k = (n-1) % 3; return [...THEMES.slice(k), ...THEMES.slice(0,k)]; }
+function variantFor(n){ return Math.floor((n-1)/3) % 2 + 1; }
+function pilotTexts(n){ const m = n + Math.floor((n-1)/6);   // 7人目以降は秒数順との組み合わせをずらす
+  const v = variantFor(m); return themeRotation(m).map(t => t+v); }                                        // 3回：全部ちがうテーマ
+function kenteiTexts(n){ const v = variantFor(n), th = themeRotation(n);                                  // 4回：④は①と同テーマの別の文
+  return [th[0]+v, th[1]+v, th[2]+v, th[0]+(3-v)]; }
 const textById = id => id === "P" ? PRACTICE_TEXT : TEXTS.find(t => t.id === id);
 
 const Engine = (() => {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const PAUSE_MIN_MS = 250, SPEECH_ON_FRAMES = 2, TICK_MS = 30;
+  // 「えー」「あのー」など（フィラー）：文字数に数えない
+  const FILLER_RE = /(えーっと|えーと|えっと|えー+|エー+|あのー+|アノー+|あー+|アー+|うーん|うー+|ん[ーん]+|まー+|そのー+)/g;
   const st = { audio:null, noiseDb:-60, beatNoiseDb:null, sens:0, beat:null, beatUrl:null, vadMode:"vad" };
   // スマホ判定（iPadOSはMacと名乗るのでタッチ数でも判定）
   const MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -174,7 +182,9 @@ const Engine = (() => {
   }
 
   /* ---------- 音声認識 ---------- */
-  function cleanText(s){ return s.replace(/[\s、。，．,.！？!?「」『』（）()・…ー〜~]/g, ""); }
+  function cleanText(s){ return s.replace(/[\s、。，．,.！？!?「」『』（）()・…〜~]/g, ""); }
+  function contentText(s){ return cleanText(s).replace(FILLER_RE, "").replace(/ー/g, ""); }
+  function fillerCount(s){ return (cleanText(s).match(FILLER_RE) || []).length; }
 
   /* ---------- 1ラウンド実行 ----------
      o = { prompt, limitSec, capSec, beat, overlay:'none'|'rec'|'live', videoStream, viewers } */
@@ -209,7 +219,8 @@ const Engine = (() => {
       tr.append(f,i); tr.scrollTop = tr.scrollHeight;
       q(el,"#g-chars").textContent = count();
     };
-    const count = () => [...cleanText(R.finals.map(f=>f.text).join("") + R.interim)].length;
+    const allText = () => R.finals.map(f=>f.text).join("") + R.interim;
+    const count = () => [...contentText(allText())].length;
 
     // 音声認識
     let recActive = true, onStopped = null;
@@ -222,7 +233,8 @@ const Engine = (() => {
         if (r.isFinal) R.finals.push({ t:Math.round(performance.now()-R.t0), text:r[0].transcript });
         else im += r[0].transcript;
       }
-      R.interim = im; R.asrPing = performance.now(); render();
+      R.interim = im; R.asrPing = performance.now();
+      render();
     };
     rec.onend = () => { if (recActive){ try{ rec.start(); }catch(e){} } else if (onStopped) onStopped(); };
     rec.onerror = () => {};
@@ -237,7 +249,8 @@ const Engine = (() => {
     });
 
     return new Promise(async resolve => {
-      for (let n = 3; n > 0; n--){ q(el,"#g-num").textContent = n; await sleep(1000); }
+      for (let n = 3; n > 0; n--){ q(el,"#g-num").textContent = n; sfx("count"); await sleep(1000); }
+      q(el,"#g-num").textContent = "GO!"; sfx("go"); await sleep(250);
       R.finals = []; R.interim = "";
       q(el,"#g-count").classList.add("hidden"); q(el,"#g-main").classList.remove("hidden");
       const start = performance.now(); R.t0 = start;
@@ -260,7 +273,8 @@ const Engine = (() => {
           else if (gap >= PAUSE_MIN_MS) g.pauses.push({ at:Math.round(g.lastVoice-start), ms:Math.round(gap) });
           g.lastVoice = R.asrPing; g.speaking = (t - R.asrPing) < 400;
         }
-        const sil = t - g.lastVoice, el2 = t - start, remain = Math.max(0, 1 - sil/limitMs);
+        const sil = t - g.lastVoice, el2 = t - start;
+        const remain = Math.max(0, 1 - sil/limitMs);
         const bar = q(el,"#g-life");
         bar.style.width = (remain*100)+"%";
         bar.style.background = remain > .5 ? "var(--ok)" : remain > .25 ? "var(--warn)" : "var(--bad)";
@@ -272,11 +286,13 @@ const Engine = (() => {
         const rt = q(el,"#g-rectime"); if (rt){ const s = Math.floor(el2/1000); rt.textContent = String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0"); }
 
         let outcome = null, endAt = null;
-        if (sil >= limitMs){ outcome = "gameover"; endAt = g.lastVoice + limitMs; }
+        let reason = "";
+        if (sil >= limitMs){ outcome = "gameover"; reason = "silence"; endAt = g.lastVoice + limitMs; }
         else if (el2 >= capMs){ outcome = "clear"; endAt = start + capMs; }
         if (!outcome) return;
         clearInterval(timer);
         if (o.beat) stopBeat();
+        sfx(outcome === "clear" ? "clear" : "over");
         q(el,"#g-main").insertAdjacentHTML("afterbegin",
           `<div class="card" style="text-align:center;margin-bottom:12px"><b style="font-size:1.6rem;color:${outcome==="clear"?"var(--ok)":"var(--bad)"}">${outcome==="clear"?"CLEAR!":"GAME OVER"}</b><br><span class="note">文字数を集計しています…</span></div>`);
         await stopRec();
@@ -284,6 +300,8 @@ const Engine = (() => {
         const chars = count();
         resolve({
           outcome,
+          gameover_reason: reason,
+          filler_count: fillerCount(R.finals.map(f=>f.text).join("")),
           cleared: outcome === "clear" ? 1 : 0,
           total_ms: Math.round(endAt - start),
           talk_span_ms: talk,
@@ -303,6 +321,30 @@ const Engine = (() => {
       }, TICK_MS);
     });
   }
+
+  /* ---------- 効果音（音源ファイル不要・その場で合成） ---------- */
+  let sctx = null;
+  function sfx(type){
+    try{
+      if (!sctx) sctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (sctx.state === "suspended") sctx.resume();
+      const now = sctx.currentTime;
+      const tone = (freq, t0, dur, vol=0.18, wave="sine") => {
+        const o = sctx.createOscillator(), g = sctx.createGain();
+        o.type = wave; o.frequency.value = freq;
+        g.gain.setValueAtTime(0, now+t0); g.gain.linearRampToValueAtTime(vol, now+t0+0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, now+t0+dur);
+        o.connect(g).connect(sctx.destination); o.start(now+t0); o.stop(now+t0+dur+0.02);
+      };
+      if (type === "tap")   tone(880, 0, 0.06, 0.08, "triangle");
+      if (type === "count") tone(660, 0, 0.12, 0.2);
+      if (type === "go")    tone(1320, 0, 0.18, 0.22);
+      if (type === "clear") [523,659,784,1047].forEach((f,i) => tone(f, i*0.11, 0.25, 0.18, "triangle"));
+      if (type === "over")  [392,330,262].forEach((f,i) => tone(f, i*0.16, 0.3, 0.18, "sawtooth"));
+    }catch(e){}
+  }
+  // ボタンを押したときの音（測定中はボタンがないので鳴らない）
+  document.addEventListener("click", e => { if (e.target.closest("button")) sfx("tap"); }, true);
 
   /* ---------- UI部品 ---------- */
   function likertHtml(name, left, right){
@@ -328,7 +370,7 @@ const Engine = (() => {
   }
   function envInfo(){ return { device_type: MOBILE ? "mobile" : "pc", vad_mode: st.vadMode, user_agent:navigator.userAgent, noise_floor_db:+st.noiseDb.toFixed(1), beat_noise_db: st.beatNoiseDb==null ? "" : +st.beatNoiseDb.toFixed(1), sensitivity:st.sens }; }
 
-  return { SR, MOBILE, micCheck, earphoneCheck, setBeat, startBeat, runRound, likertHtml, choicesHtml, radioVal, send, downloadCSV, envInfo, sleep };
+  return { SR, MOBILE, sfx, micCheck, earphoneCheck, setBeat, startBeat, runRound, likertHtml, choicesHtml, radioVal, send, downloadCSV, envInfo, sleep };
 })();
 
 /* ---------- 共通：事前アンケート ---------- */
@@ -352,7 +394,7 @@ async function preQuestionnaire(el){
 }
 
 /* ---------- 共通：各テスト後の緊張度 ---------- */
-async function tensionQuestion(el, label, result){
+async function tensionQuestion(el, label, result, textTheme){
   el.innerHTML = `<div class="card" style="text-align:center">
       <b style="font-size:1.6rem;color:${result.cleared?"var(--ok)":"var(--bad)"}">${result.cleared?"CLEAR!":"GAME OVER"}</b>
       <p style="margin:6px 0 0">続いた時間 <b>${(result.total_ms/1000).toFixed(1)}秒</b> ／ 話した文字数 <b>${result.char_count}字</b></p></div>
@@ -362,7 +404,8 @@ async function tensionQuestion(el, label, result){
   window.scrollTo(0,0);
   while (true){
     await new Promise(r => el.querySelector("#tq-next").onclick = r);
-    const v = Engine.radioVal(el,"q_tension"); if (v) return Number(v);
+    const v = Engine.radioVal(el,"q_tension");
+    if (v) return { tension:Number(v) };
     el.querySelector("#tq-err").textContent = "1〜5のどれかを選んでください。";
   }
 }

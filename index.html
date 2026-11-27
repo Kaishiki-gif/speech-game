@@ -11,24 +11,24 @@
 <script src="engine.js"></script>
 <script>
 /* =========================================================
-   予備実験：沈黙 2秒・3秒・4秒 を1人で連続実施（各1分上限）
+   予備実験：沈黙 2秒・4秒・6秒 を1人で連続実施（各1分上限）
    URL: ?n=参加者番号&pid=参加者ID   （?admin=1 で実験者用リンク作成）
    ========================================================= */
 const CAP_SEC = 60, PRACTICE_CAP = 20, PRACTICE_LIMIT = 4;
-const LIMIT_ORDERS = [[2,3,4],[2,4,3],[3,2,4],[3,4,2],[4,2,3],[4,3,2]];
+const LIMIT_ORDERS = [[2,4,6],[2,6,4],[4,2,6],[4,6,2],[6,2,4],[6,4,2]];
 const params = new URLSearchParams(location.search);
 const main = document.getElementById("main");
 
 function conditionsFor(n){
   const limits = LIMIT_ORDERS[(n-1) % 6];
-  const texts = TEXT_ORDERS[(n-1) % 4].slice(0,3);
+  const texts = pilotTexts(n);
   return limits.map((l,i)=>({ limit:l, text:texts[i] }));
 }
 
 /* ---------- 実験者用 ---------- */
 function adminPage(){
   main.innerHTML = `<h1>実験者用：予備実験の参加者リンク</h1>
-    <p class="lead">参加者番号ごとに、沈黙秒数の順番と定型文が自動で割り当てられます（12人で全順番が2回ずつ）。</p>
+    <p class="lead">参加者番号ごとに、沈黙秒数の順番と定型文が自動で割り当てられます（12人で秒数の全順番が2回ずつ。お題は3回とも別テーマ）。</p>
     <div class="card"><div class="row" style="margin-top:0">
       <label>人数 <input type="number" id="ad-num" value="12" min="1" style="width:90px"></label>
       <label>ID接頭辞 <input type="text" id="ad-pre" value="P" style="width:90px"></label>
@@ -54,7 +54,7 @@ async function run(){
 
   // 説明
   main.innerHTML = `<h1>しゃべり続けチャレンジ</h1>
-    <p class="lead">表示される意見に対して、声に出して自由に言い返してください。黙ってしまうとゲームオーバーです。</p>
+    <p class="lead">表示される意見に対して、声に出して<b>反論</b>し続けてください。黙ってしまうとゲームオーバーです。</p>
     ${Engine.SR ? "" : `<div class="card"><p class="err">このブラウザは音声認識に対応していません。パソコンはChrome、iPhoneはSafari、AndroidはChromeで開き直してください。</p></div>`}
     <div class="card"><h2>流れ（約10〜15分）</h2>
       <ol class="steps">
@@ -65,9 +65,10 @@ async function run(){
       </ol>
       <h2 style="margin-top:16px">ルール</h2>
       <ol class="steps">
-        <li>表示される「ある人の意見」を読み、スタート後にあなたの考えを<b>声に出して</b>話し続けてください。賛成・反対どちらでも構いません。</li>
+        <li>表示される「ある人の意見」を読み、スタート後に<b>反対の立場で、声に出して反論</b>し続けてください。（本心と違っても構いません）</li>
         <li>話が途切れて一定の秒数がたつとゲームオーバーです。秒数は回ごとに変わります。</li>
         <li><b>1分</b>話し続けられたらクリアです。</li>
+        <li><b>「えー」「あのー」は言わないようにしてください。</b>（言っても文字数には数えません）</li>
       </ol>
       <p class="note">静かな場所でご参加ください。パソコン（Chrome）、iPhone（Safari）、Android（Chrome）で受けられます。話した内容は文字として記録されます。</p>
       <label class="f">参加者ID</label>
@@ -99,13 +100,13 @@ async function run(){
   const rows = [];
   for (let i=0; i<conds.length; i++){
     const c = conds[i], t = textById(c.text);
-    const res = await readScreen(main, { stepLabel:`本番 ${i+1} / ${conds.length}`, title:"この意見を読んでください",
+    const res = await readScreen(main, { stepLabel:`本番 ${i+1} / ${conds.length}`, title:"この意見に反論してください",
       text:t.body,
       notes:`今回は <b>沈黙 ${c.limit}秒</b> でゲームオーバー、<b>${CAP_SEC}秒</b> 続けばクリアです。<br>読み終わったら「スタート」。3秒後に話し始めてください。` },
       { prompt:t.body, limitSec:c.limit, capSec:CAP_SEC, beat:false, overlay:"none" });
-    const tension = await tensionQuestion(main, `本番${i+1}`, res);
+    const post = await tensionQuestion(main, `本番${i+1}`, res);
     const row = { ...session, row_type:"round", round:i+1, condition:`silence_${c.limit}s`, limit_sec:c.limit, cap_sec:CAP_SEC,
-      text_id:t.id, theme:t.theme, ...res, tension, practice_total_ms:pr.total_ms, ...Engine.envInfo() };
+      text_id:t.id, theme:t.theme, ...res, tension:post.tension, practice_total_ms:pr.total_ms, ...Engine.envInfo() };
     rows.push(row); Engine.send(row);
   }
 
