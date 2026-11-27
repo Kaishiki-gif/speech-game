@@ -102,3 +102,11 @@ ol.conn{list-style:none;padding:0;margin:14px 0 0} ol.conn li{margin-bottom:6px}
   table.res td:nth-child(3){white-space:nowrap}
   .transcript{max-height:120px}
 }
+
+/* ④ 対面：相手と自分の小窓 */
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:520px;margin:0 auto 12px}
+.mini{position:relative;background:#111;border-radius:10px;overflow:hidden;aspect-ratio:4/3}
+.mini video{width:100%;height:100%;object-fit:cover;display:block}
+.mini video.self{transform:scaleX(-1)}
+.mini .tag{position:absolute;left:8px;bottom:6px;background:rgba(0,0,0,.55);color:#fff;font-size:.75rem;font-weight:700;padding:1px 8px;border-radius:5px}
+.mini .badge.rec{top:6px;left:auto;right:6px;font-size:.7rem;padding:2px 6px}

@@ -187,15 +187,18 @@ const Engine = (() => {
   function fillerCount(s){ return (cleanText(s).match(FILLER_RE) || []).length; }
 
   /* ---------- 1ラウンド実行 ----------
-     o = { prompt, limitSec, capSec, beat, overlay:'none'|'rec'|'live', videoStream, viewers } */
+     o = { prompt, limitSec, capSec, beat, overlay:'none'|'rec'|'face', videoStream, opponentUrl } */
   function runRound(el, o){
     const R = { finals:[], interim:"", t0:0, asrPing:0 };
-    const camHtml = o.overlay === "none" ? "" : `
+    const camHtml = o.overlay === "rec" ? `
       <div class="cam"><video id="g-video" autoplay muted playsinline></video>
-        <div class="badge rec"><span class="dot"></span>REC <span id="g-rectime">00:00</span></div>
-        ${o.overlay === "live" ? `<div class="badge live">LIVE</div>
-          <div class="viewers"><span>${["#f5a623","#7ed321","#4a90e2","#bd10e0","#50e3c2"].slice(0,Math.min(o.viewers,5)).map(c=>`<span class="av" style="background:${c}"></span>`).join("")}</span><span>👁 ${o.viewers}人が視聴中</span></div>` : ""}
-      </div>`;
+        <div class="badge rec"><span class="dot"></span>REC <span id="g-rectime">00:00</span></div></div>`
+      : o.overlay === "face" ? `
+      <div class="duo">
+        <div class="mini" id="g-oppbox" style="visibility:hidden"><video id="g-opp" src="${o.opponentUrl}" muted loop playsinline preload="auto"></video><div class="tag">相手</div></div>
+        <div class="mini"><video id="g-video" autoplay muted playsinline class="self"></video><div class="tag">あなた</div>
+          <div class="badge rec"><span class="dot"></span>REC <span id="g-rectime">00:00</span></div></div>
+      </div>` : "";
     el.innerHTML = `${camHtml}
       <div id="g-count" class="card"><div class="count" id="g-num">3</div>${o.beat ? `<p class="note" style="text-align:center">ビートが流れています。0になったら話し始めてください。</p>` : ""}</div>
       <div id="g-main" class="hidden">
@@ -253,6 +256,8 @@ const Engine = (() => {
       q(el,"#g-num").textContent = "GO!"; sfx("go"); await sleep(250);
       R.finals = []; R.interim = "";
       q(el,"#g-count").classList.add("hidden"); q(el,"#g-main").classList.remove("hidden");
+      const opp = q(el,"#g-opp"), oppBox = q(el,"#g-oppbox");   // 相手は話している間だけ映し、終わったら消す
+      if (opp){ opp.currentTime = 0; opp.play().catch(()=>{}); oppBox.style.visibility = "visible"; }
       const start = performance.now(); R.t0 = start;
       const g = { lastVoice:start, run:0, speaking:false, first:null, pauses:[], voiced:0 };
       const limitMs = o.limitSec*1000, capMs = o.capSec*1000, withBeat = !!o.beat;
@@ -292,6 +297,7 @@ const Engine = (() => {
         if (!outcome) return;
         clearInterval(timer);
         if (o.beat) stopBeat();
+        if (opp){ opp.pause(); oppBox.style.visibility = "hidden"; }
         sfx(outcome === "clear" ? "clear" : "over");
         q(el,"#g-main").insertAdjacentHTML("afterbegin",
           `<div class="card" style="text-align:center;margin-bottom:12px"><b style="font-size:1.6rem;color:${outcome==="clear"?"var(--ok)":"var(--bad)"}">${outcome==="clear"?"CLEAR!":"GAME OVER"}</b><br><span class="note">文字数を集計しています…</span></div>`);
