@@ -435,4 +435,17 @@ function readScreen(el, { stepLabel, title, notes }, roundOpts){
   });
 }
 
+// 参加者の通し番号をスプレッドシートから受け取る（取れなければランダム）
+async function nextNumber(app){
+  try{
+    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 6000);
+    const r = await fetch(`${ENDPOINT}?action=next&app=${app}`, { signal:ctl.signal });
+    clearTimeout(tm);
+    const j = await r.json(); if (j && j.n) return { n:Number(j.n), auto:true };
+  }catch(e){}
+  return { n: 1000 + Math.floor(Math.random()*9000), auto:false };
+}
+const NAME_FIELD_HTML = `<label class="f">お名前（ニックネームでも構いません）</label>
+      <input type="text" id="in-name" placeholder="例：しきだ" autocomplete="off">`;
+
 function newSessionId(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }

@@ -44,7 +44,7 @@ const LEVELS = [
 /* ---------- 実験者用 ---------- */
 function adminPage(){
   main.innerHTML = `<h1>実験者用：検定の参加者リンク</h1>
-    <p class="lead">参加者番号ごとに、①〜④で使うお題が自動で割り当てられます（①〜③は全部別テーマ、④は①と同じテーマの別の文。6人で一巡）。④は③をクリアした人だけが受けます。<br>判定：①は1分で基準字数以上、②〜④は①の基準%以上の文字数を保てればクリア。</p>
+    <p class="lead">参加者番号ごとに、①〜④で使うお題が自動で割り当てられます（①〜③は全部別テーマ、④は①と同じテーマの別の文。6人で一巡）。④は③をクリアした人だけが受けます。<br>判定：①は1分で基準字数以上、②〜④は「①の基準%以上」かつ「基準字数以上」でクリア。</p>
     <div class="card"><div class="row" style="margin-top:0">
       <label>人数 <input type="number" id="ad-num" value="12" min="1" style="width:80px"></label>
       <label>ID接頭辞 <input type="text" id="ad-pre" value="K" style="width:80px"></label>
@@ -71,7 +71,7 @@ function adminPage(){
 let BASE_CHARS = null;   // ①の文字数（②〜④の基準）
 function judge(no, chars){
   if (no === 1){ BASE_CHARS = chars; return { passed: chars >= CHAR_LINE ? 1 : 0, target_chars: CHAR_LINE, ratio_pct: "" }; }
-  const target = Math.ceil(BASE_CHARS * KEEP_PCT / 100);
+  const target = Math.max(CHAR_LINE, Math.ceil(BASE_CHARS * KEEP_PCT / 100));   // ①の80%以上、かつ最低300字
   return { passed: chars >= target ? 1 : 0, target_chars: target, ratio_pct: BASE_CHARS > 0 ? Math.round(chars / BASE_CHARS * 100) : "" };
 }
 // 参加者には目標字数・判定を見せない（字数稼ぎの話し方になるのを防ぐ）
@@ -147,22 +147,24 @@ async function run(){
       <h2 style="margin-top:16px">必要なもの</h2>
       <ul><li>マイクとカメラ付きの端末（パソコン・Android：Chrome／iPhone：Safari）</li><li><b>イヤホンまたはヘッドホン</b></li><li>声を出せる静かな場所</li></ul>
       <h2 style="margin-top:16px">データの扱い</h2>
-      <p class="note">話した内容（文字起こし）、話していた時間、アンケートの回答が研究のために記録されます。氏名などは記録しません。<br>
+      <p class="note">入力したお名前、話した内容（文字起こし）、話していた時間、アンケートの回答が研究のために記録されます。<br>
       テストの一部ではカメラを使います。実験の性質上、<b>一部の説明は検定の最後に補足します。</b>途中でやめたい場合は、いつでもページを閉じて構いません。</p>
       <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="in-agree">上記を読み、参加に同意します</label>
-      <label class="f">参加者ID</label>
-      <input type="text" id="in-pid" value="${session.participant_id}" ${session.participant_id ? "readonly" : ""} placeholder="実験者から伝えられたID">
+      ${NAME_FIELD_HTML}
       <p class="err" id="in-err"></p>
       <div class="row"><button id="in-next">はじめる</button></div></div>`;
   while (true){
     await new Promise(r => $("in-next").onclick = r);
-    session.participant_id = $("in-pid").value.trim();
+    session.participant_name = $("in-name").value.trim();
     if (!Engine.SR){ $("in-err").textContent = "対応ブラウザで開き直してください（パソコン・Android：Chrome／iPhone：Safari）。"; continue; }
     if (!$("in-agree").checked){ $("in-err").textContent = "同意にチェックしてください。"; continue; }
-    if (!session.participant_id){ $("in-err").textContent = "参加者IDを入力してください。"; continue; }
+    if (!session.participant_name){ $("in-err").textContent = "お名前を入力してください。"; continue; }
     break;
   }
-  if (!session.n) session.n = Math.floor(Math.random()*6) + 1;
+  // 通し番号とIDを自動で振る（URLで指定されていればそちらを使う）
+  $("in-next").disabled = true; $("in-err").textContent = "";
+  if (!session.n){ const s = await nextNumber("kentei"); session.n = s.n; session.n_auto = s.auto ? 1 : 0; }
+  if (!session.participant_id) session.participant_id = "K" + String(session.n).padStart(3,"0");
   const textOrder = kenteiTexts(session.n);
 
   Object.assign(session, await preQuestionnaire(main));
@@ -253,7 +255,7 @@ async function run(){
     ${TESTS.map(t => { const r = results[t.no];
       return `<tr><td>${t.name} ${t.title}</td><td>${t.wall}</td><td>${r ? (r.passed ? "クリア" : "未達") : "未受験"}</td>
       <td class="r">${r ? (r.total_ms/1000).toFixed(1)+"秒" : "—"}</td><td class="r">${r ? r.char_count+"字" : "—"}</td><td class="r">${t.no === 1 ? (r ? "100%" : "—") : (ratio(t.no) !== "" ? ratio(t.no)+"%" : "—")}</td></tr>`; }).join("")}
-    </table><p class="note" style="margin-top:8px">①は${CHAR_LINE}字以上、②〜④は①比${KEEP_PCT}%以上でクリア。「①比」は①で話した文字数を100%としたときの割合です。</p>
+    </table><p class="note" style="margin-top:8px">①は${CHAR_LINE}字以上、②〜④は①比${KEEP_PCT}%以上かつ${CHAR_LINE}字以上でクリア。「①比」は①で話した文字数を100%としたときの割合です。</p>
     ${session.camera_skipped ? `<p class="note" style="margin-top:10px">③④はスキップしたため、レベルは最大でLv.2までの判定です。</p>` : ""}
     ${session.t4_skipped ? `<p class="note" style="margin-top:10px">④は③をクリアした人だけが受けられるテストです。</p>` : ""}
     </div>
