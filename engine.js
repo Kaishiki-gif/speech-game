@@ -271,7 +271,7 @@ const Engine = (() => {
       } else {
         for (let n = READ_SEC; n > 0; n--){ q(el,"#g-num").textContent = n; if (n <= 3) sfx("count"); await sleep(1000); }
       }
-      q(el,"#g-num").textContent = "GO!"; sfx("go"); await sleep(250);
+      q(el,"#g-num").textContent = "GO!"; q(el,"#g-num").classList.add("go"); sfx("go"); await sleep(250);
       R.finals = []; R.interim = "";
       q(el,"#g-count").classList.add("hidden"); q(el,"#g-main").classList.remove("hidden");
       const opp = q(el,"#g-opp"), oppBox = q(el,"#g-oppbox");   // 相手は話している間だけ映し、終わったら消す

@@ -4,11 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>フリースタイル初心者検定</title>
-<link rel="stylesheet" href="style.css?v=20261128b">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+1p:wght@400;700;800&display=swap">
+<link rel="stylesheet" href="style.css?v=20261128c">
 </head>
-<body>
+<body class="theme-rap">
 <div class="wrap" id="main"></div>
-<script src="engine.js?v=20261128b"></script>
+<script src="engine.js?v=20261128c"></script>
 <script>
 /* =========================================================
    フリースタイル初心者検定
@@ -16,7 +19,7 @@
    URL: ?n=参加者番号&pid=参加者ID&limit=沈黙秒（既定2）  （?admin=1 で実験者用）
    ========================================================= */
 const BEAT_URL   = "beat.mp3";   // ビート音源（同じフォルダに置く）
-const BEAT_INTRO_SEC = 5.1;      // ビートのイントロ（スクラッチ）が終わる秒数。ここでゲーム開始
+const BEAT_INTRO_SEC = 4.1;      // ビートのイントロ（スクラッチ）が終わる秒数。ここでゲーム開始
 const CAP_SEC    = 60;           // 各テストは最大1分（ラップ1ターン）
 const PRACTICE_CAP = 20;
 const OPPONENT_URL = "opponent.mp4";  // ④の相手役の映像（しゃべっていない・聞いている映像。音声なしで再生）
@@ -99,10 +102,11 @@ async function testIntro(t){
     3:`ビートに加えて、<b>この回はあなたの様子をカメラで録画します。</b>画面に映っている自分を気にせず、話し続けてください。`,
     4:`最後のテストです。<br>ビートと録画に加えて、<b>この回は相手と向き合って</b>反論します。画面の相手の目を見ながら、話し続けてください。`,
   }[t.no];
-  main.innerHTML = `<div class="card"><div class="step">テスト ${t.name} / ④</div><h1>${t.name} ${t.title}</h1>
+  main.innerHTML = `<div class="card stage"><div class="step">STAGE ${t.no} / 4</div><h1>${t.wall.replace(/（.*?）/,"")}</h1>
+    <p class="stage-sub">${t.name} ${t.title}</p>
     <p>${desc}</p>
     <p class="note">${goalText(t.no)}</p>
-    <div class="row"><button id="ti-next">次へ（意見を読む）</button></div></div>`;
+    <div class="row"><button id="ti-next">READY?（次へ）</button></div></div>`;
   window.scrollTo(0,0);
   await new Promise(r => $("ti-next").onclick = r);
 }
@@ -133,8 +137,12 @@ async function run(){
   Engine.setBeat(BEAT_URL);
 
   // 説明と同意
-  main.innerHTML = `<h1>フリースタイル初心者検定</h1>
-    <p class="lead">あなたが「サイファーに行くまで」のどの段階にいるかを測る検定です。</p>
+  main.innerHTML = `<div class="hero">
+      <div class="hero-tag">FREESTYLE RAP</div>
+      <h1 class="hero-title">初心者検定</h1>
+      <p class="hero-sub">4つの壁を突破して、サイファーへ。</p>
+      <div class="walls">${TESTS.map(t => `<span><b>${t.name}</b>${t.wall.replace(/（.*?）/,"")}</span>`).join("")}</div>
+    </div>
     ${Engine.SR ? "" : `<div class="card"><p class="err">このブラウザは音声認識に対応していません。パソコン・AndroidはChrome、iPhoneはSafariで開き直してください。</p></div>`}
     <div class="card"><h2>内容（約15〜20分）</h2>
       <ol class="steps">
@@ -173,7 +181,7 @@ async function run(){
   Object.assign(session, await Engine.earphoneCheck(main));
 
   // 練習（曲なし・記録なし）
-  const pr = await readScreen(main, { stepLabel:"練習", title:"まずは練習です",
+  const pr = await readScreen(main, { stepLabel:"PRACTICE", title:"まずは練習です",
     notes:`操作に慣れるための練習です（記録されません）。${PRACTICE_CAP}秒間、沈黙${LIMIT_SEC}秒で途中終了します。` },
     { prompt:PRACTICE_TEXT.body, limitSec:LIMIT_SEC, capSec:PRACTICE_CAP, beat:false, overlay:"none", finishText:"TIME UP!", hideLive:true });
   session.practice_total_ms = pr.total_ms;
@@ -191,7 +199,7 @@ async function run(){
     }
     await testIntro(t);
     const tx = textById(textOrder[t.no-1]);
-    const res = await readScreen(main, { stepLabel:`テスト ${t.name} ${t.title}`, title:"準備ができたらスタート",
+    const res = await readScreen(main, { stepLabel:`STAGE ${t.no} ${t.wall.replace(/（.*?）/,"")}`, title:"準備ができたらスタート",
       notes:`${t.beat ? "スタートと同時にビートが流れ始めます。" : ""}${goalText(t.no)}` },
       { prompt:tx.body, limitSec:LIMIT_SEC, capSec:CAP_SEC, beat:t.beat, overlay:t.overlay, videoStream: cam && cam.stream, opponentUrl:OPPONENT_URL, finishText:"TIME UP!", hideLive:true, introSec:BEAT_INTRO_SEC });
     const jd = judge(t.no, res.char_count);
@@ -249,10 +257,11 @@ async function run(){
     ...manip, ...Engine.envInfo() };
   Engine.send(summary);
 
-  main.innerHTML = `<div class="card"><div class="step">結果</div>
+  main.innerHTML = `<div class="card result"><div class="step">RESULT</div>
       <p class="level">Lv.${level}</p><p class="levelname">${L.name.replace(/^Lv\.\d\s*/,"")}</p>
-      <p style="text-align:center">${L.msg}</p></div>
-    <div class="card"><table class="res"><tr><th>テスト</th><th>壁</th><th>判定</th><th>続いた時間</th><th>文字数</th><th>①比</th></tr>
+      <p style="text-align:center">${L.msg}</p>
+      <div class="ladder">${LEVELS.slice().reverse().map(l => `<div class="rung${l.lv === level ? " now" : ""}${l.lv < level ? " done" : ""}"><b>Lv.${l.lv}</b><span>${l.name.replace(/^Lv\.\d\s*/,"")}</span>${l.lv === level ? "<i>YOU</i>" : ""}</div>`).join("")}</div></div>
+    <div class="card"><table class="res"><tr><th>STAGE</th><th>壁</th><th>判定</th><th>続いた時間</th><th>文字数</th><th>①比</th></tr>
     ${TESTS.map(t => { const r = results[t.no];
       return `<tr><td>${t.name} ${t.title}</td><td>${t.wall}</td><td>${r ? (r.passed ? "クリア" : "未達") : "未受験"}</td>
       <td class="r">${r ? (r.total_ms/1000).toFixed(1)+"秒" : "—"}</td><td class="r">${r ? r.char_count+"字" : "—"}</td><td class="r">${t.no === 1 ? (r ? "100%" : "—") : (ratio(t.no) !== "" ? ratio(t.no)+"%" : "—")}</td></tr>`; }).join("")}

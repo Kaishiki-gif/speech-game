@@ -111,3 +111,103 @@ ol.conn{list-style:none;padding:0;margin:14px 0 0} ol.conn li{margin-bottom:6px}
 .mini .tag{position:absolute;left:8px;bottom:6px;background:rgba(0,0,0,.55);color:#fff;font-size:.75rem;font-weight:700;padding:1px 8px;border-radius:5px}
 .mini .badge.rec{top:6px;left:auto;right:6px;font-size:.7rem;padding:2px 6px}
 table.res td.r{white-space:nowrap}
+
+/* =========================================================
+   検定用テーマ（body.theme-rap のときだけ）
+   黒ベース＋イエロー×ピンクのネオン、ステッカー風
+   ========================================================= */
+.theme-rap{
+  --bg:#0c0c0f; --card:#16161b; --ink:#f4f4f6; --sub:#9a9aa6; --line:#2c2c35;
+  --accent:#ffe600; --accent-soft:#232016; --pink:#ff2e88; --cyan:#00e5ff;
+  --ok:#3dff9a; --warn:#ffb020; --bad:#ff3d5a;
+  background:
+    radial-gradient(1200px 600px at 10% -10%, rgba(255,46,136,.18), transparent 60%),
+    radial-gradient(900px 500px at 110% 10%, rgba(0,229,255,.12), transparent 60%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.015) 0 2px, transparent 2px 4px),
+    var(--bg);
+  background-attachment:fixed;
+  color:var(--ink);
+  font-family:"M PLUS 1p","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
+}
+.theme-rap h1,.theme-rap h2,.theme-rap .count,.theme-rap .level,.theme-rap button,.theme-rap .step,
+.theme-rap .stat .v,.theme-rap .hero-title,.theme-rap .levelname{font-family:"Dela Gothic One","M PLUS 1p",sans-serif;font-weight:400}
+.theme-rap h1{font-size:1.6rem;color:var(--accent);text-shadow:3px 3px 0 var(--pink);letter-spacing:.02em}
+.theme-rap h2{color:#fff}
+.theme-rap .card{background:linear-gradient(180deg,#1a1a20,#141418);border:2px solid var(--line);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.theme-rap .step{display:inline-block;background:var(--pink);color:#fff;padding:2px 12px;border-radius:999px;font-size:.78rem;letter-spacing:.12em;margin-bottom:10px;transform:rotate(-2deg)}
+.theme-rap .note,.theme-rap .lead{color:var(--sub)}
+.theme-rap b{color:#fff}
+.theme-rap .err{color:var(--bad)} .theme-rap .okmsg{color:var(--ok)}
+.theme-rap a{color:var(--cyan)}
+
+/* ボタン：ステッカー風 */
+.theme-rap button{background:var(--accent);color:#111;border:2px solid #111;border-radius:12px;padding:13px 24px;
+  box-shadow:4px 4px 0 var(--pink);letter-spacing:.04em;transition:transform .08s, box-shadow .08s}
+.theme-rap button:hover{transform:translate(-1px,-1px);box-shadow:5px 5px 0 var(--pink)}
+.theme-rap button:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--pink)}
+.theme-rap button.ghost{background:transparent;color:var(--accent);border-color:var(--accent);box-shadow:4px 4px 0 rgba(255,230,0,.25)}
+.theme-rap button:disabled{opacity:.35;box-shadow:none}
+
+/* 入力・選択肢 */
+.theme-rap input[type=text],.theme-rap input[type=number]{background:#0f0f13;color:#fff;border:2px solid var(--line)}
+.theme-rap input[type=text]:focus{outline:none;border-color:var(--accent)}
+.theme-rap .choices label,.theme-rap .likert label{background:#101014;border:2px solid var(--line);color:var(--ink)}
+.theme-rap .choices label:has(input:checked){border-color:var(--accent);background:#2a2610;color:#fff}
+.theme-rap .likert label:has(input:checked){background:var(--accent);border-color:var(--accent);color:#111}
+.theme-rap input[type=checkbox],.theme-rap input[type=radio]{accent-color:var(--accent)}
+.theme-rap input[type=range]{accent-color:var(--pink)}
+
+/* ヒーロー */
+.theme-rap .hero{text-align:center;padding:18px 0 22px}
+.theme-rap .hero-tag{display:inline-block;font-family:"Dela Gothic One",sans-serif;color:#111;background:var(--cyan);padding:3px 14px;border-radius:6px;letter-spacing:.2em;font-size:.85rem;transform:rotate(-3deg)}
+.theme-rap .hero-title{font-size:3.2rem;line-height:1.15;margin:12px 0 6px;color:var(--accent);text-shadow:4px 4px 0 var(--pink),8px 8px 0 rgba(0,229,255,.35)}
+.theme-rap .hero-sub{color:#fff;font-weight:800;margin:0 0 16px}
+.theme-rap .walls{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.theme-rap .walls span{border:2px solid var(--line);background:#121216;border-radius:999px;padding:4px 12px;font-size:.85rem;color:var(--ink)}
+.theme-rap .walls span b{color:var(--accent);margin-right:4px}
+
+/* ステージ */
+.theme-rap .stage h1{font-size:2rem}
+.theme-rap .stage-sub{margin:-4px 0 12px;color:var(--cyan);font-weight:800}
+
+/* お題・カウントダウン */
+.theme-rap .prompt{background:#101014;border-left:6px solid var(--accent);color:#fff}
+.theme-rap .count{font-size:6rem;color:var(--accent);text-shadow:5px 5px 0 var(--pink);line-height:1.1}
+.theme-rap .count.go{color:var(--cyan);text-shadow:5px 5px 0 var(--pink);animation:goPop .35s ease-out}
+@keyframes goPop{0%{transform:scale(.6) rotate(-6deg)}70%{transform:scale(1.15) rotate(2deg)}100%{transform:scale(1)}}
+
+/* プレイ画面 */
+.theme-rap .stat{background:#101014;border:2px solid var(--line)}
+.theme-rap .stat .v{color:#fff}
+.theme-rap .lifebar{background:#24242b;height:26px;border:2px solid #000;box-shadow:0 0 0 2px var(--line)}
+.theme-rap .lifebar .fill{box-shadow:0 0 18px currentColor}
+.theme-rap .capbar{background:#24242b}
+.theme-rap .capbar .fill{background:var(--pink)}
+.theme-rap .voicedot.on{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+.theme-rap .transcript{background:#101014;border-color:var(--line);color:#ddd}
+.theme-rap .meter{background:#24242b}
+.theme-rap .mini,.theme-rap .cam{border:2px solid var(--line)}
+
+/* 結果 */
+.theme-rap .result{text-align:center}
+.theme-rap .level{font-size:4.2rem;color:var(--accent);text-shadow:5px 5px 0 var(--pink),10px 10px 0 rgba(0,229,255,.35);animation:goPop .5s ease-out}
+.theme-rap .levelname{display:inline-block;font-size:1.5rem;color:#111;background:var(--accent);padding:4px 18px;border-radius:10px;transform:rotate(-2deg);box-shadow:4px 4px 0 var(--pink);margin:4px 0 14px}
+.theme-rap .ladder{display:grid;gap:6px;margin:16px auto 0;max-width:360px;text-align:left}
+.theme-rap .rung{display:flex;align-items:center;gap:10px;border:2px solid var(--line);border-radius:10px;padding:6px 12px;background:#101014;color:var(--sub)}
+.theme-rap .rung b{font-family:"Dela Gothic One",sans-serif;font-weight:400;color:var(--sub);min-width:46px}
+.theme-rap .rung.done{color:#cfcfd6} .theme-rap .rung.done b{color:var(--ok)}
+.theme-rap .rung.now{border-color:var(--accent);background:#2a2610;color:#fff}
+.theme-rap .rung.now b{color:var(--accent)}
+.theme-rap .rung i{margin-left:auto;font-style:normal;font-family:"Dela Gothic One",sans-serif;background:var(--pink);color:#fff;font-size:.7rem;padding:1px 8px;border-radius:999px}
+.theme-rap table.res td,.theme-rap table.res th{border-color:var(--line)}
+.theme-rap table.res th{color:var(--accent);font-family:"Dela Gothic One",sans-serif;font-weight:400;font-size:.8rem}
+
+@media (max-width:600px){
+  .theme-rap .hero-title{font-size:2.5rem}
+  .theme-rap h1{font-size:1.35rem}
+  .theme-rap .stage h1{font-size:1.6rem}
+  .theme-rap .count{font-size:4.6rem}
+  .theme-rap .level{font-size:3.4rem}
+}
+html:has(body.theme-rap){background:#0c0c0f}
+.theme-rap{min-height:100vh}
