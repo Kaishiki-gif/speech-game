@@ -4,11 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>フリースタイル初心者検定</title>
-<link rel="stylesheet" href="style.css?v=20261128a">
+<link rel="stylesheet" href="style.css?v=20261128b">
 </head>
 <body>
 <div class="wrap" id="main"></div>
-<script src="engine.js?v=20261128a"></script>
+<script src="engine.js?v=20261128b"></script>
 <script>
 /* =========================================================
    フリースタイル初心者検定
@@ -16,6 +16,7 @@
    URL: ?n=参加者番号&pid=参加者ID&limit=沈黙秒（既定2）  （?admin=1 で実験者用）
    ========================================================= */
 const BEAT_URL   = "beat.mp3";   // ビート音源（同じフォルダに置く）
+const BEAT_INTRO_SEC = 5.1;      // ビートのイントロ（スクラッチ）が終わる秒数。ここでゲーム開始
 const CAP_SEC    = 60;           // 各テストは最大1分（ラップ1ターン）
 const PRACTICE_CAP = 20;
 const OPPONENT_URL = "opponent.mp4";  // ④の相手役の映像（しゃべっていない・聞いている映像。音声なしで再生）
@@ -192,7 +193,7 @@ async function run(){
     const tx = textById(textOrder[t.no-1]);
     const res = await readScreen(main, { stepLabel:`テスト ${t.name} ${t.title}`, title:"準備ができたらスタート",
       notes:`${t.beat ? "スタートと同時にビートが流れ始めます。" : ""}${goalText(t.no)}` },
-      { prompt:tx.body, limitSec:LIMIT_SEC, capSec:CAP_SEC, beat:t.beat, overlay:t.overlay, videoStream: cam && cam.stream, opponentUrl:OPPONENT_URL, finishText:"TIME UP!", hideLive:true });
+      { prompt:tx.body, limitSec:LIMIT_SEC, capSec:CAP_SEC, beat:t.beat, overlay:t.overlay, videoStream: cam && cam.stream, opponentUrl:OPPONENT_URL, finishText:"TIME UP!", hideLive:true, introSec:BEAT_INTRO_SEC });
     const jd = judge(t.no, res.char_count);
     const post = await tensionQuestion(main, `テスト${t.name}`, res, verdictHtml(t, res, jd));
     results[t.no] = { ...res, ...post, ...jd };

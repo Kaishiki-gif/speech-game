@@ -257,7 +257,20 @@ const Engine = (() => {
     });
 
     return new Promise(async resolve => {
-      for (let n = READ_SEC; n > 0; n--){ q(el,"#g-num").textContent = n; if (n <= 3) sfx("count"); await sleep(1000); }
+      if (o.beat && st.beat && o.introSec){
+        // 曲あり：曲の再生位置に合わせ、イントロ（スクラッチ）が終わった瞬間に開始する
+        const t0 = performance.now(); let shown = null;
+        while (true){
+          const pos = st.beat.paused ? 0 : st.beat.currentTime;
+          const left = Math.ceil(o.introSec - pos);
+          if (left !== shown){ shown = left; q(el,"#g-num").textContent = Math.max(left,1); if (left <= 3 && left >= 1) sfx("count"); }
+          if (!st.beat.paused && pos >= o.introSec) break;
+          if (performance.now() - t0 > (o.introSec + 6) * 1000) break;   // 曲が再生されない場合の保険
+          await sleep(30);
+        }
+      } else {
+        for (let n = READ_SEC; n > 0; n--){ q(el,"#g-num").textContent = n; if (n <= 3) sfx("count"); await sleep(1000); }
+      }
       q(el,"#g-num").textContent = "GO!"; sfx("go"); await sleep(250);
       R.finals = []; R.interim = "";
       q(el,"#g-count").classList.add("hidden"); q(el,"#g-main").classList.remove("hidden");
