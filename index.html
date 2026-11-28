@@ -70,19 +70,21 @@ async function run(){
         <li><b>1分</b>話し続けられたらクリアです。</li>
         <li><b>「えー」「あのー」は言わないようにしてください。</b>（言っても文字数には数えません）</li>
       </ol>
-      <p class="note">静かな場所でご参加ください。パソコン（Chrome）、iPhone（Safari）、Android（Chrome）で受けられます。話した内容は文字として記録されます。</p>
-      <label class="f">参加者ID</label>
-      <input type="text" id="in-pid" value="${session.participant_id}" ${session.participant_id ? "readonly" : ""} placeholder="実験者から伝えられたID">
+      <p class="note">静かな場所でご参加ください。パソコン（Chrome）、iPhone（Safari）、Android（Chrome）で受けられます。入力したお名前と、話した内容（文字起こし）が研究のために記録されます。</p>
+      ${NAME_FIELD_HTML}
       <p class="err" id="in-err"></p>
       <div class="row"><button id="in-next">はじめる</button></div></div>`;
   while (true){
     await new Promise(r => document.getElementById("in-next").onclick = r);
-    session.participant_id = document.getElementById("in-pid").value.trim();
+    session.participant_name = document.getElementById("in-name").value.trim();
     if (!Engine.SR) { document.getElementById("in-err").textContent = "対応ブラウザで開き直してください（パソコン・Android：Chrome／iPhone：Safari）。"; continue; }
-    if (session.participant_id) break;
-    document.getElementById("in-err").textContent = "参加者IDを入力してください。";
+    if (session.participant_name) break;
+    document.getElementById("in-err").textContent = "お名前を入力してください。";
   }
-  if (!session.n) session.n = Math.floor(Math.random()*12) + 1;
+  // 通し番号とIDを自動で振る（順番・お題の割り当てもこの番号で決まる）
+  document.getElementById("in-next").disabled = true;
+  if (!session.n){ const s = await nextNumber("pilot"); session.n = s.n; session.n_auto = s.auto ? 1 : 0; }
+  if (!session.participant_id) session.participant_id = "P" + String(session.n).padStart(3,"0");
   const conds = conditionsFor(session.n);
 
   Object.assign(session, await preQuestionnaire(main));
