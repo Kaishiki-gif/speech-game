@@ -208,14 +208,14 @@ const Engine = (() => {
         <p class="note" style="text-align:center">${o.beat ? "ビートが流れています。" : ""}「GO!」が出たら話し始めてください。文章は話している間も表示されます。</p></div>
       <div id="g-main" class="hidden">
         ${SHOW_PROMPT_IN_ROUND ? `<div class="prompt small">${o.prompt}</div>` : ""}
-        <div class="hud">
-          <div class="stat"><div class="k">話した文字数</div><div class="v"><span id="g-chars">0</span><small> 字</small></div></div>
+        <div class="hud"${o.hideLive ? ` style="grid-template-columns:1fr"` : ""}>
+          <div class="stat${o.hideLive ? " hidden" : ""}"><div class="k">話した文字数</div><div class="v"><span id="g-chars">0</span><small> 字</small></div></div>
           <div class="stat"><div class="k">経過時間</div><div class="v"><span id="g-time">0.0</span><small> / ${o.capSec} 秒</small></div></div>
         </div>
         <div class="lifebar"><div class="fill" id="g-life"></div></div>
         <div class="lifelabel"><span><span class="voicedot" id="g-dot"></span><span id="g-state">話してください</span></span><span>沈黙 <span id="g-sil">0.0</span> / ${o.limitSec} 秒</span></div>
         <div class="capbar"><div class="fill" id="g-cap"></div></div>
-        <div class="transcript" id="g-trans"></div>
+        <div class="transcript${o.hideLive ? " hidden" : ""}" id="g-trans"></div>
       </div>`;
     window.scrollTo(0,0);
     if (o.overlay !== "none" && o.videoStream){ const v = q(el,"#g-video"); v.srcObject = o.videoStream; v.play().catch(()=>{}); }
@@ -305,7 +305,7 @@ const Engine = (() => {
         if (opp){ opp.pause(); oppBox.style.visibility = "hidden"; }
         sfx(outcome === "clear" ? "clear" : "over");
         q(el,"#g-main").insertAdjacentHTML("afterbegin",
-          `<div class="card" style="text-align:center;margin-bottom:12px"><b style="font-size:1.6rem;color:${outcome==="clear"?"var(--ok)":"var(--bad)"}">${outcome==="clear"?"CLEAR!":"GAME OVER"}</b><br><span class="note">文字数を集計しています…</span></div>`);
+          `<div class="card" style="text-align:center;margin-bottom:12px"><b style="font-size:1.6rem;color:${outcome==="clear"?"var(--ok)":"var(--bad)"}">${outcome==="clear"?(o.finishText||"CLEAR!"):"GAME OVER"}</b><br><span class="note">文字数を集計しています…</span></div>`);
         await stopRec();
         const p = g.pauses.map(x=>x.ms), talk = g.first === null ? 0 : Math.round(g.lastVoice - start);
         const chars = count();
@@ -405,10 +405,10 @@ async function preQuestionnaire(el){
 }
 
 /* ---------- 共通：各テスト後の緊張度 ---------- */
-async function tensionQuestion(el, label, result, textTheme){
-  el.innerHTML = `<div class="card" style="text-align:center">
+async function tensionQuestion(el, label, result, headHtml){
+  el.innerHTML = `${headHtml ? `<div class="card" style="text-align:center">${headHtml}</div>` : `<div class="card" style="text-align:center">
       <b style="font-size:1.6rem;color:${result.cleared?"var(--ok)":"var(--bad)"}">${result.cleared?"CLEAR!":"GAME OVER"}</b>
-      <p style="margin:6px 0 0">続いた時間 <b>${(result.total_ms/1000).toFixed(1)}秒</b> ／ 話した文字数 <b>${result.char_count}字</b></p></div>
+      <p style="margin:6px 0 0">続いた時間 <b>${(result.total_ms/1000).toFixed(1)}秒</b> ／ 話した文字数 <b>${result.char_count}字</b></p></div>`}
     <div class="card"><h2>${label}のとき、どのくらい緊張しましたか？</h2>
     ${Engine.likertHtml("q_tension","まったく緊張しなかった","とても緊張した")}
     <p class="err" id="tq-err"></p><div class="row"><button id="tq-next">次へ</button></div></div>`;
