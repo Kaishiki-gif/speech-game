@@ -297,7 +297,9 @@ const Engine = (() => {
           g.lastVoice = R.asrPing; g.speaking = (t - R.asrPing) < 400;
         }
         const sil = t - g.lastVoice, el2 = t - start;
-        const remain = Math.max(0, 1 - sil/limitMs);
+        // 最初の一言までは猶予（startGraceSec）を使い、話し始めてからは沈黙ルール（limitSec）
+        const curLimit = (g.first === null && o.startGraceSec) ? Math.max(o.startGraceSec*1000, limitMs) : limitMs;
+        const remain = Math.max(0, 1 - sil/curLimit);
         const bar = q(el,"#g-life");
         bar.style.width = (remain*100)+"%";
         bar.style.background = remain > .5 ? "var(--ok)" : remain > .25 ? "var(--warn)" : "var(--bad)";
@@ -310,7 +312,7 @@ const Engine = (() => {
 
         let outcome = null, endAt = null;
         let reason = "";
-        if (sil >= limitMs){ outcome = "gameover"; reason = "silence"; endAt = g.lastVoice + limitMs; }
+        if (sil >= curLimit){ outcome = "gameover"; reason = g.first === null ? "no_start" : "silence"; endAt = g.lastVoice + curLimit; }
         else if (el2 >= capMs){ outcome = "clear"; endAt = start + capMs; }
         if (!outcome) return;
         clearInterval(timer);

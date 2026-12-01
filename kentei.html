@@ -3,25 +3,29 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>フリースタイル初心者検定</title>
+<title>ラッパー適性診断</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+1p:wght@400;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=20261128c">
+<link rel="stylesheet" href="style.css?v=20261202a">
 </head>
 <body class="theme-rap">
 <div class="wrap" id="main"></div>
-<script src="engine.js?v=20261128c"></script>
+<script src="engine.js?v=20261202a"></script>
 <script>
 /* =========================================================
-   フリースタイル初心者検定
-   ① 曲なし ② 曲あり ③ 曲＋録画（演出） ④ 曲＋録画＋対面（相手役の映像。③クリア者のみ）
+   ラッパー適性診断（旧：フリースタイル初心者検定）
+   ① 曲なし ② 曲あり ③ 曲＋録画（演出） ④ 曲＋録画＋対面（相手役の映像。Lv.3の人のみ）
    URL: ?n=参加者番号&pid=参加者ID&limit=沈黙秒（既定2）  （?admin=1 で実験者用）
    ========================================================= */
 const BEAT_URL   = "beat.mp3";   // ビート音源（同じフォルダに置く）
+// レベル判定：①〜③で一番多く話せた回の文字数で決める。Lv.3の人だけ④に挑戦し、④でも400字ならLv.4
+const LV_STEPS = [200, 300, 400];   // Lv.1, Lv.2, Lv.3 に必要な文字数
+const LV4_FACE = 400;               // ④（対面）でこの字数以上ならLv.4
+const START_GRACE_SEC = 3;       // GO!から最初の一言までは3秒待つ（話し始めてからは LIMIT_SEC）
 const BEAT_INTRO_SEC = 4.1;      // ビートのイントロ（スクラッチ）が終わる秒数。ここでゲーム開始
 const CAP_SEC    = 60;           // 各テストは最大1分（ラップ1ターン）
-const PRACTICE_CAP = 20;
+const PRACTICE_CAP = 60;          // 練習も本番と同じ1分（慣れの影響を①の前に済ませる）
 const OPPONENT_URL = "opponent.mp4";  // ④の相手役の映像（しゃべっていない・聞いている映像。音声なしで再生）
 const params = new URLSearchParams(location.search);
 const LIMIT_SEC  = [1,1.5,2,2.5,3,4,5,6].includes(Number(params.get("limit"))) ? Number(params.get("limit")) : 1.5;
@@ -38,16 +42,16 @@ const TESTS = [
   { no:4, key:"t4_face",   name:"④",  title:"曲あり＋対面",      beat:true,  overlay:"face", wall:"対面の壁" },
 ];
 const LEVELS = [
-  { lv:0, name:"Lv.0　ラップ赤ちゃん", msg:`まずは曲なしで、1分で${CHAR_LINE}字くらい言葉を出すところから。言いたいことを短く区切って、とにかく止まらないことを意識しよう。` },
-  { lv:1, name:"Lv.1　ラップ初心者", msg:"曲がなければ言葉は出ています。ビートが鳴ると言葉が減るので、曲を流しながら話す練習をしよう。" },
-  { lv:2, name:"Lv.2　ラップかじり", msg:"曲が鳴っていても大丈夫。次は「見られている」状態に慣れる段階です。" },
-  { lv:3, name:"Lv.3　ラッププロ", msg:"録画されていても話し続けられます。あとは人と向き合ったときに出せるかどうか。" },
-  { lv:4, name:"Lv.4　ラップ神", msg:"すべての壁をクリアしました。サイファーに行く準備はできています。" },
+  { lv:0, name:"Lv.0　ラップ赤ちゃん", msg:"まずは1分で200字が目標。ひとことで止まらず、思いついたことを続けて口に出そう。" },
+  { lv:1, name:"Lv.1　ラップ初心者", msg:"200字は出せています。次は1分で300字を目指そう。" },
+  { lv:2, name:"Lv.2　ラップかじり", msg:"300字以上出せています。400字を超えればラッププロ。" },
+  { lv:3, name:"Lv.3　ラッププロ", msg:"1分で400字以上出せました。人と向き合っても400字出せればラップ神。" },
+  { lv:4, name:"Lv.4　ラップ神", msg:"対面でも400字以上。サイファーに行く準備はできています。" },
 ];
 
 /* ---------- 実験者用 ---------- */
 function adminPage(){
-  main.innerHTML = `<h1>実験者用：検定の参加者リンク</h1>
+  main.innerHTML = `<h1>実験者用：診断の参加者リンク</h1>
     <p class="lead">参加者番号ごとに、①〜④で使うお題が自動で割り当てられます（①〜③は全部別テーマ、④は①と同じテーマの別の文。6人で一巡）。④は③をクリアした人だけが受けます。<br>判定：①は1分で基準字数以上、②〜④は「①の基準%以上」かつ「基準字数以上」でクリア。</p>
     <div class="card"><div class="row" style="margin-top:0">
       <label>人数 <input type="number" id="ad-num" value="12" min="1" style="width:80px"></label>
@@ -72,6 +76,9 @@ function adminPage(){
 }
 
 /* ---------- 判定 ---------- */
+const results = {};
+function bestChars(){ return Math.max(0, ...[1,2,3].filter(n => results[n]).map(n => results[n].char_count)); }
+function levelUpTo3(){ const b = bestChars(); return b >= LV_STEPS[2] ? 3 : b >= LV_STEPS[1] ? 2 : b >= LV_STEPS[0] ? 1 : 0; }
 let BASE_CHARS = null;   // ①の文字数（②〜④の基準）
 function judge(no, chars){
   if (no === 1){ BASE_CHARS = chars; return { passed: chars >= CHAR_LINE ? 1 : 0, target_chars: CHAR_LINE, ratio_pct: "" }; }
@@ -133,13 +140,13 @@ async function cameraGate(){
 
 /* ---------- 本体 ---------- */
 async function run(){
-  const session = { app:"kentei", session_id:newSessionId(), participant_id:params.get("pid") || "", n:Number(params.get("n")) || 0, limit_sec:LIMIT_SEC, cap_sec:CAP_SEC };
+  const session = { app:"shindan", session_id:newSessionId(), participant_id:params.get("pid") || "", n:Number(params.get("n")) || 0, limit_sec:LIMIT_SEC, cap_sec:CAP_SEC };
   Engine.setBeat(BEAT_URL);
 
   // 説明と同意
   main.innerHTML = `<div class="hero">
       <div class="hero-tag">FREESTYLE RAP</div>
-      <h1 class="hero-title">初心者検定</h1>
+      <h1 class="hero-title">ラッパー<br>適性診断</h1>
       <p class="hero-sub">4つの壁を突破して、サイファーへ。</p>
       <div class="walls">${TESTS.map(t => `<span><b>${t.name}</b>${t.wall.replace(/（.*?）/,"")}</span>`).join("")}</div>
     </div>
@@ -148,7 +155,7 @@ async function run(){
       <ol class="steps">
         <li>かんたんなアンケート、マイクとイヤホンの確認、練習1回</li>
         <li>テスト①〜④：表示される意見に対して、<b>反対の立場で</b>声に出して反論し続けます（本心と違っても構いません）。条件（曲の有無など）が回ごとに変わります。</li>
-        <li>各テストは<b>最大1分</b>です。沈黙 <b>${LIMIT_SEC}秒</b> で途中終了します。</li>
+        <li>各テストは<b>最大1分</b>です。話し始めてから <b>${LIMIT_SEC}秒</b> 黙ると途中終了します（最初の一言までは${START_GRACE_SEC}秒待ちます）。</li>
         <li>1分間、できるだけたくさん話し続けてください。結果は最後にまとめて表示されます。</li>
         <li><b>「えー」「あのー」は言わないようにしてください。</b>（言っても文字数には数えません）</li>
         <li>最後にアンケートと結果（レベル）の表示があります。</li>
@@ -157,7 +164,7 @@ async function run(){
       <ul><li>マイクとカメラ付きの端末（パソコン・Android：Chrome／iPhone：Safari）</li><li><b>イヤホンまたはヘッドホン</b></li><li>声を出せる静かな場所</li></ul>
       <h2 style="margin-top:16px">データの扱い</h2>
       <p class="note">入力したお名前、話した内容（文字起こし）、話していた時間、アンケートの回答が研究のために記録されます。<br>
-      テストの一部ではカメラを使います。実験の性質上、<b>一部の説明は検定の最後に補足します。</b>途中でやめたい場合は、いつでもページを閉じて構いません。</p>
+      テストの一部ではカメラを使います。実験の性質上、<b>一部の説明は診断の最後に補足します。</b>途中でやめたい場合は、いつでもページを閉じて構いません。</p>
       <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="in-agree">上記を読み、参加に同意します</label>
       ${NAME_FIELD_HTML}
       <p class="err" id="in-err"></p>
@@ -172,8 +179,8 @@ async function run(){
   }
   // 通し番号とIDを自動で振る（URLで指定されていればそちらを使う）
   $("in-next").disabled = true; $("in-err").textContent = "";
-  if (!session.n){ const s = await nextNumber("kentei"); session.n = s.n; session.n_auto = s.auto ? 1 : 0; }
-  if (!session.participant_id) session.participant_id = "K" + String(session.n).padStart(3,"0");
+  if (!session.n){ const s = await nextNumber("shindan"); session.n = s.n; session.n_auto = s.auto ? 1 : 0; }
+  if (!session.participant_id) session.participant_id = "R" + String(session.n).padStart(3,"0");
   const textOrder = kenteiTexts(session.n);
 
   Object.assign(session, await preQuestionnaire(main));
@@ -183,16 +190,16 @@ async function run(){
   // 練習（曲なし・記録なし）
   const pr = await readScreen(main, { stepLabel:"PRACTICE", title:"まずは練習です",
     notes:`操作に慣れるための練習です（記録されません）。${PRACTICE_CAP}秒間、沈黙${LIMIT_SEC}秒で途中終了します。` },
-    { prompt:PRACTICE_TEXT.body, limitSec:LIMIT_SEC, capSec:PRACTICE_CAP, beat:false, overlay:"none", finishText:"TIME UP!", hideLive:true });
+    { prompt:PRACTICE_TEXT.body, limitSec:LIMIT_SEC, capSec:PRACTICE_CAP, beat:false, overlay:"none", finishText:"TIME UP!", hideLive:true, startGraceSec:START_GRACE_SEC });
   session.practice_total_ms = pr.total_ms;
   main.insertAdjacentHTML("beforeend", `<div class="card"><p>練習おわり。次からテスト①〜④です。</p><div class="row"><button id="pr-next">テストへ</button></div></div>`);
   await new Promise(r => $("pr-next").onclick = r);
 
   // テスト①〜④
-  const results = {}; let cam = null;
+  let cam = null;
   session.camera_skipped = 0; session.camera_skip_reason = "";
   for (const t of TESTS){
-    if (t.no === 4 && !(results[3] && results[3].passed)){ session.t4_skipped = "not_qualified"; break; }   // ④は③クリア者のみ
+    if (t.no === 4 && levelUpTo3() < 3){ session.t4_skipped = "not_qualified"; break; }   // ④はLv.3（①〜③で400字以上）の人のみ
     if (t.no === 3){
       cam = await cameraGate();
       if (!cam.stream){ session.camera_skipped = 1; session.camera_skip_reason = cam.reason; break; }   // ③④スキップ
@@ -201,12 +208,12 @@ async function run(){
     const tx = textById(textOrder[t.no-1]);
     const res = await readScreen(main, { stepLabel:`STAGE ${t.no} ${t.wall.replace(/（.*?）/,"")}`, title:"準備ができたらスタート",
       notes:`${t.beat ? "スタートと同時にビートが流れ始めます。" : ""}${goalText(t.no)}` },
-      { prompt:tx.body, limitSec:LIMIT_SEC, capSec:CAP_SEC, beat:t.beat, overlay:t.overlay, videoStream: cam && cam.stream, opponentUrl:OPPONENT_URL, finishText:"TIME UP!", hideLive:true, introSec:BEAT_INTRO_SEC });
+      { prompt:tx.body, limitSec:LIMIT_SEC, capSec:CAP_SEC, beat:t.beat, overlay:t.overlay, videoStream: cam && cam.stream, opponentUrl:OPPONENT_URL, finishText:"TIME UP!", hideLive:true, introSec:BEAT_INTRO_SEC, startGraceSec:START_GRACE_SEC });
     const jd = judge(t.no, res.char_count);
     const post = await tensionQuestion(main, `テスト${t.name}`, res, verdictHtml(t, res, jd));
     results[t.no] = { ...res, ...post, ...jd };
     Engine.send({ ...session, row_type:"test", test_no:t.no, test_key:t.key, beat:t.beat?1:0, overlay:t.overlay,
-      text_id:tx.id, theme:tx.theme, ...res, ...post, ...jd, char_line:CHAR_LINE, keep_pct:KEEP_PCT, ...Engine.envInfo() });
+      text_id:tx.id, theme:tx.theme, ...res, ...post, ...jd, char_line:CHAR_LINE, keep_pct:KEEP_PCT, start_grace_sec:START_GRACE_SEC, ...Engine.envInfo() });
   }
 
   // 操作チェック（③④を受けた人のみ）
@@ -232,19 +239,25 @@ async function run(){
     main.innerHTML = `<div class="card"><div class="step">補足説明</div><h1>実験についての補足</h1>
       <p>テスト③${did4 ? "・④" : ""}の「録画」は、<b>実際には行っていません。</b>カメラの映像はあなたの画面に表示していただけで、<b>どこにも保存・送信していません。</b></p>
       ${did4 ? `<p>また、テスト④の相手は、事前に撮影した映像です。</p>` : ""}
-      <p>この検定では「見られている」と感じたときに言葉の出方がどう変わるかを調べるため、事前にはこのことをお伝えしませんでした。ご理解いただけると幸いです。</p>
+      <p>この診断では「見られている」と感じたときに言葉の出方がどう変わるかを調べるため、事前にはこのことをお伝えしませんでした。ご理解いただけると幸いです。</p>
       <p class="note">このことに納得できない場合は、実験者に連絡いただければ、あなたのデータを削除します。</p>
       <div class="row"><button id="db-next">結果を見る</button></div></div>`;
     window.scrollTo(0,0);
     await new Promise(r => $("db-next").onclick = r);
   }
 
-  // レベル判定（①から順に、文字数の基準を満たしたところまで）
-  let level = 0;
-  for (const t of TESTS){ if (results[t.no] && results[t.no].passed) level = t.no; else break; }
+  // レベル判定：①〜③の最高文字数で Lv.0〜3、Lv.3 かつ ④ が400字以上なら Lv.4
+  const best = bestChars();
+  let level = levelUpTo3();
+  if (level === 3 && results[4] && results[4].char_count >= LV4_FACE) level = 4;
   const L = LEVELS[level];
   const ratio = no => (results[no] && results[no].ratio_pct !== "") ? results[no].ratio_pct : "";
+  // あなたの壁：②〜④のうち①比が一番低いステージ（100%未満のとき）
+  const weak = TESTS.slice(1).filter(t => results[t.no] && ratio(t.no) !== "").sort((a,b) => ratio(a.no) - ratio(b.no))[0];
+  const weakWall = weak && ratio(weak.no) < 100 ? weak : null;
   const summary = { ...session, row_type:"summary", level, level_name:L.name,
+    level_rule:"①〜③の最高文字数（200/300/400字）＋④400字でLv.4", best_chars:best,
+    weakest_wall: weakWall ? weakWall.wall : "なし", weakest_ratio_pct: weakWall ? ratio(weakWall.no) : "",
     char_line:CHAR_LINE, keep_pct:KEEP_PCT,
     ...Object.fromEntries(TESTS.map(t => [`${t.key}_passed`, results[t.no] ? results[t.no].passed : ""])),
     ...Object.fromEntries(TESTS.map(t => [`${t.key}_full_minute`, results[t.no] ? results[t.no].cleared : ""])),
@@ -260,20 +273,21 @@ async function run(){
   main.innerHTML = `<div class="card result"><div class="step">RESULT</div>
       <p class="level">Lv.${level}</p><p class="levelname">${L.name.replace(/^Lv\.\d\s*/,"")}</p>
       <p style="text-align:center">${L.msg}</p>
+      <p class="weak">${weakWall ? `あなたの壁：<b>${weakWall.wall.replace(/（.*?）/,"")}</b>（${weakWall.name}で①の${ratio(weakWall.no)}%に）` : (best > 0 ? "曲や視線に負けず、言葉が出ています" : "")}</p>
       <div class="ladder">${LEVELS.slice().reverse().map(l => `<div class="rung${l.lv === level ? " now" : ""}${l.lv < level ? " done" : ""}"><b>Lv.${l.lv}</b><span>${l.name.replace(/^Lv\.\d\s*/,"")}</span>${l.lv === level ? "<i>YOU</i>" : ""}</div>`).join("")}</div></div>
-    <div class="card"><table class="res"><tr><th>STAGE</th><th>壁</th><th>判定</th><th>続いた時間</th><th>文字数</th><th>①比</th></tr>
+    <div class="card"><table class="res"><tr><th>STAGE</th><th>壁</th><th>続いた時間</th><th>文字数</th><th>①比</th></tr>
     ${TESTS.map(t => { const r = results[t.no];
-      return `<tr><td>${t.name} ${t.title}</td><td>${t.wall}</td><td>${r ? (r.passed ? "クリア" : "未達") : "未受験"}</td>
+      return `<tr><td>${t.name} ${t.title}</td><td>${t.wall}</td>
       <td class="r">${r ? (r.total_ms/1000).toFixed(1)+"秒" : "—"}</td><td class="r">${r ? r.char_count+"字" : "—"}</td><td class="r">${t.no === 1 ? (r ? "100%" : "—") : (ratio(t.no) !== "" ? ratio(t.no)+"%" : "—")}</td></tr>`; }).join("")}
-    </table><p class="note" style="margin-top:8px">①は${CHAR_LINE}字以上、②〜④は①比${KEEP_PCT}%以上かつ${CHAR_LINE}字以上でクリア。「①比」は①で話した文字数を100%としたときの割合です。</p>
-    ${session.camera_skipped ? `<p class="note" style="margin-top:10px">③④はスキップしたため、レベルは最大でLv.2までの判定です。</p>` : ""}
-    ${session.t4_skipped ? `<p class="note" style="margin-top:10px">④は③をクリアした人だけが受けられるテストです。</p>` : ""}
+    </table><p class="note" style="margin-top:8px">レベルは①〜③で一番多く話せた回の文字数（200字・300字・400字）で決まります。Lv.3の人は④に挑戦し、④でも${LV4_FACE}字以上ならLv.4。「①比」は①で話した文字数を100%としたときの割合です。</p>
+    ${session.camera_skipped ? `<p class="note" style="margin-top:10px">③④はスキップしたため、①②の結果で判定しています（Lv.4の判定はありません）。</p>` : ""}
+    ${session.t4_skipped ? `<p class="note" style="margin-top:10px">④はLv.3（①〜③のどこかで400字以上）の人だけが挑戦できます。</p>` : ""}
     </div>
     <div class="card"><p>結果は自動で送信されました。ご協力ありがとうございました。</p>
       <p class="note">送信がうまくいかなかった場合に備えて、結果ファイルも保存できます。</p>
       <div class="row"><button class="ghost" id="dl">結果ファイルを保存（CSV）</button></div></div>`;
   window.scrollTo(0,0);
-  $("dl").onclick = () => Engine.downloadCSV(`kentei_${session.participant_id}.csv`,
+  $("dl").onclick = () => Engine.downloadCSV(`shindan_${session.participant_id}.csv`,
     [...TESTS.filter(t=>results[t.no]).map(t => ({ ...session, test_no:t.no, ...results[t.no] })), summary]);
 }
 

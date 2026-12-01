@@ -211,3 +211,5 @@ table.res td.r{white-space:nowrap}
 }
 html:has(body.theme-rap){background:#0c0c0f}
 .theme-rap{min-height:100vh}
+.theme-rap .weak{margin:6px 0 0;color:var(--cyan);font-weight:800}
+.theme-rap .weak b{color:var(--pink)}
