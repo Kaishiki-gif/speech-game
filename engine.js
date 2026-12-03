@@ -197,7 +197,7 @@ const Engine = (() => {
         <div class="badge rec"><span class="dot"></span>REC <span id="g-rectime">00:00</span></div></div>`
       : o.overlay === "face" ? `
       <div class="duo">
-        <div class="mini" id="g-oppbox" style="visibility:hidden"><video id="g-opp" src="${o.opponentUrl}" muted loop playsinline preload="auto"></video><div class="tag">相手</div></div>
+        <div class="mini" id="g-oppbox" style="visibility:hidden"><video id="g-opp" src="${o.opponentUrl}" muted loop playsinline preload="auto"></video><div class="tag">傍観者</div></div>
         <div class="mini"><video id="g-video" autoplay muted playsinline class="self"></video><div class="tag">あなた</div>
           <div class="badge rec"><span class="dot"></span>REC <span id="g-rectime">00:00</span></div></div>
       </div>` : "";
