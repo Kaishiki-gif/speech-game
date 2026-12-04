@@ -189,7 +189,8 @@ const Engine = (() => {
   function fillerCount(s){ return (cleanText(s).match(FILLER_RE) || []).length; }
 
   /* ---------- 1ラウンド実行 ----------
-     o = { prompt, limitSec, capSec, beat, overlay:'none'|'rec'|'face', videoStream, opponentUrl } */
+     o = { prompt, limitSec, capSec, beat, overlay:'none'|'rec'|'face', videoStream, opponentUrl,
+           promptHtml（任意：お題を装飾付きで表示）, onTick（任意：毎フレーム {sil, limit, elapsed, speaking, started, root}） } */
   function runRound(el, o){
     const R = { finals:[], interim:"", t0:0, asrPing:0 };
     const camHtml = o.overlay === "rec" ? `
@@ -203,11 +204,11 @@ const Engine = (() => {
       </div>` : "";
     el.innerHTML = `${camHtml}
       <div id="g-count" class="card"><h2 style="text-align:center">この意見に反論してください</h2>
-        <div class="prompt">${o.prompt}</div>
+        <div class="prompt">${o.promptHtml || o.prompt}</div>
         <div class="count" id="g-num">${READ_SEC}</div>
         <p class="note" style="text-align:center">${o.beat ? "ビートが流れています。" : ""}「GO!」が出たら話し始めてください。文章は話している間も表示されます。</p></div>
       <div id="g-main" class="hidden">
-        ${SHOW_PROMPT_IN_ROUND ? `<div class="prompt small">${o.prompt}</div>` : ""}
+        ${SHOW_PROMPT_IN_ROUND ? `<div class="prompt small">${o.promptHtml || o.prompt}</div>` : ""}
         <div class="hud"${o.hideLive ? ` style="grid-template-columns:1fr"` : ""}>
           <div class="stat${o.hideLive ? " hidden" : ""}"><div class="k">話した文字数</div><div class="v"><span id="g-chars">0</span><small> 字</small></div></div>
           <div class="stat"><div class="k">経過時間</div><div class="v"><span id="g-time">0.0</span><small> / ${o.capSec} 秒</small></div></div>
@@ -308,6 +309,8 @@ const Engine = (() => {
         q(el,"#g-cap").style.width = Math.min(100, el2/capMs*100)+"%";
         q(el,"#g-dot").classList.toggle("on", g.speaking);
         q(el,"#g-state").textContent = g.speaking ? "話しています" : "話し続けて！";
+        // トレーニング用フック：沈黙の秒数などを毎フレーム渡す（未指定なら何もしない）
+        if (o.onTick){ try{ o.onTick({ sil, limit:curLimit, elapsed:el2, speaking:g.speaking, started:g.first !== null, root:el }); }catch(e){} }
         const rt = q(el,"#g-rectime"); if (rt){ const s = Math.floor(el2/1000); rt.textContent = String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0"); }
 
         let outcome = null, endAt = null;

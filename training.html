@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>しゃべり続けトレーニング</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+1p:wght@400;700;800&display=swap">
+<link rel="stylesheet" href="style.css?v=20261204a">
+<style>
+/* 反撃のチャンス（お題の中の光る部分） */
+.chance{border-radius:4px;padding:0 1px;transition:background .25s,color .25s,box-shadow .25s}
+.chance.used{text-decoration:underline dotted rgba(255,46,136,.7);text-decoration-thickness:2px;text-underline-offset:5px}
+.chance.lit{background:var(--accent);color:#111;text-decoration:none;box-shadow:0 0 0 3px var(--pink),0 0 24px var(--accent);animation:chancePop .3s ease-out}
+@keyframes chancePop{0%{box-shadow:0 0 0 10px var(--pink),0 0 40px var(--accent)}100%{box-shadow:0 0 0 3px var(--pink),0 0 24px var(--accent)}}
+#g-main .prompt.small{font-size:1.08rem;line-height:2}
+.rounds{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.rounds span{border:2px solid var(--line);background:#121216;border-radius:999px;padding:4px 12px;font-size:.85rem;color:var(--ink)}
+.rounds span b{color:var(--accent);margin-right:4px}
+.glowstat{color:var(--cyan);font-weight:800}
+.today{display:flex;gap:6px;justify-content:center;margin-top:12px}
+.today i{width:14px;height:14px;border-radius:50%;border:2px solid var(--accent)}
+.today i.on{background:var(--accent);box-shadow:0 0 8px var(--accent)}
+.mylink{word-break:break-all;font-size:.85rem;background:#101014;border:1px dashed var(--line);border-radius:8px;padding:8px 10px}
+</style>
+</head>
+<body class="theme-rap">
+<div class="wrap" id="main"></div>
+<script src="engine.js?v=20261204a"></script>
+<script>
+/* =========================================================
+   しゃべり続けトレーニング（Lv.0「ラップ赤ちゃん」向け）
+   - 曲なしで3ラウンド。お題は毎回ちがう
+   - 沈黙で終了するまでの猶予：4.5秒 → 3秒 → 1.5秒（診断①と同じ）
+   - 終了の1.5秒前になるたびに、お題の文章の中の「反撃のチャンス」が1つ光る
+     （ROUND 3 は猶予1.5秒なので、黙った瞬間に光る）
+   - ROUND 3 を1分話し切ったらクリア。未達ならお題を変えてROUND 3に再挑戦できる（MAX_R3_TRIES回まで）
+   - 同じ人に何度でも渡せる：その人がこれまでに当たったお題は出さない（スプレッドシートと端末の両方で記録）
+   - 1人1日 DAILY_LIMIT 回まで（日本時間の0時で切り替え）
+   URL: ?pid=参加者ID（例 T001。人ごとの専用リンクとして渡す。省略時は自動採番して端末に記憶）
+   ========================================================= */
+const CAP_SEC = 60;              // 各ラウンドの長さ（診断①と同じ1分）
+const START_GRACE_SEC = 3;       // GO!から最初の一言までは最低3秒待つ（診断と同じ）
+const GLOW_BEFORE_MS = 1500;     // 終了の何ミリ秒前に光らせるか
+const MIN_PAUSE_MS = 300;        // これより短い途切れ（息つぎ・音の切れ目）では光らせない
+const DAILY_LIMIT = 3;           // 1人1日のトレーニング回数
+const MAX_R3_TRIES = 3;          // ROUND 3 の挑戦回数の上限（最初の1回＋リトライ2回）
+const ROUNDS = [
+  { no:1, limit:4.5, lead:"黙っても4.5秒まではセーフ。3秒黙ると、反撃のチャンスが光ります。" },
+  { no:2, limit:3,   lead:"猶予は3秒。1.5秒黙ると、反撃のチャンスが光ります。" },
+  { no:3, limit:1.5, lead:"診断と同じ猶予1.5秒。黙った瞬間に、反撃のチャンスが光ります。1分話し切ればクリア！" },
+];
+
+// トレーニング用のお題（診断のA〜Cとは別。D〜S（Pは練習用なので欠番）の15テーマ×2文＝30本）
+// ID の1文字目がテーマ。chances：反撃のチャンス＝ツッコミどころ（文章に出てくる順に並べる）
+// お題を足すときは、まだ使っていないIDで同じ形式で追加するだけでよい
+const TRAIN_TEXTS = [
+  { id:"D1", theme:"ペットなんて飼うもんじゃない",
+    body:"ペットなんて、飼うもんじゃない。毎日の世話は大変だし、旅行にも気軽に行けなくなる。エサ代や病院代もばかにならない。家具はボロボロになるし、毛も散らかる。かわいいだけなら、動画を見ていれば十分だ。",
+    chances:["毎日の世話は大変","旅行にも気軽に行けなくなる","エサ代や病院代","家具はボロボロ","動画を見ていれば十分"] },
+  { id:"D2", theme:"ペットなんて飼うもんじゃない",
+    body:"動物を飼う人の気持ちが分からない。どうせ先に死んでしまうのに、わざわざ悲しい思いをする必要はない。散歩やトイレの世話で、自分の時間もなくなる。癒やされたいなら、ペットカフェに行けば済む話だ。",
+    chances:["気持ちが分からない","先に死んでしまう","自分の時間もなくなる","ペットカフェに行けば済む"] },
+  { id:"E1", theme:"SNSなんてやめた方がいい",
+    body:"SNSなんて、やめた方がいい。他人のキラキラした投稿を見て落ち込むだけだし、気づけば何時間もスマホを見ている。知らない人に悪口を書かれることもある。本当に大事な友達とは、SNSがなくてもつながっていられる。",
+    chances:["落ち込むだけ","何時間もスマホを見ている","悪口を書かれる","SNSがなくてもつながっていられる"] },
+  { id:"E2", theme:"SNSなんてやめた方がいい",
+    body:"SNSは時間のムダだ。流れてくるのはどうでもいい情報ばかりで、デマも多い。いいねの数を気にして、自分らしさまで見失ってしまう。昔の人はSNSなしで楽しく暮らしていたのだから、なくても困らない。",
+    chances:["時間のムダ","どうでもいい情報ばかり","デマも多い","いいねの数を気にして","なくても困らない"] },
+  { id:"F1", theme:"夏vs冬（夏派）",
+    body:"冬なんて最悪の季節だ。寒くて布団から出られないし、厚着で肩もこる。日が短くてすぐ暗くなるから、気分まで沈む。夏なら薄着で身軽に動けるし、海も花火もある。一年中夏ならいいのに。",
+    chances:["布団から出られない","肩もこる","気分まで沈む","海も花火もある","一年中夏ならいいのに"] },
+  { id:"F2", theme:"夏vs冬（冬派）",
+    body:"夏なんて暑いだけで、いいことがない。少し歩くだけで汗だくになるし、虫も多い。夜も寝苦しくて疲れが取れない。冬なら着こめば寒さはしのげるし、鍋もこたつも楽しめる。過ごしやすいのは断然冬だ。",
+    chances:["暑いだけで、いいことがない","汗だくになる","虫も多い","寝苦しくて","鍋もこたつも楽しめる"] },
+  { id:"G1", theme:"朝ごはんなんていらない",
+    body:"朝ごはんなんて、食べなくていい。朝は一分でも長く寝ていたいし、準備も片付けも面倒だ。食べると眠くなって、午前中の授業に集中できない。昼にしっかり食べれば、それで十分足りる。",
+    chances:["一分でも長く寝ていたい","準備も片付けも面倒","食べると眠くなって","昼にしっかり食べれば"] },
+  { id:"G2", theme:"朝ごはんなんていらない",
+    body:"朝ごはんを食べる習慣なんて、ただの思い込みだ。朝はお腹もすいていないのに、無理に食べる意味がない。食費も時間も浮くし、体も軽く感じる。大人になってまで、親に言われたことを守る必要はない。",
+    chances:["ただの思い込み","お腹もすいていない","食費も時間も浮く","体も軽く感じる","親に言われたこと"] },
+  { id:"H1", theme:"旅行なんてお金のムダ",
+    body:"旅行なんて、お金のムダだ。交通費も宿代も高いし、どこに行っても人だらけで疲れるだけだ。きれいな景色なら、ネットで写真を見れば済む。帰ってきたら、くたくたで次の日に何もできない。",
+    chances:["交通費も宿代も高い","人だらけで疲れる","ネットで写真を見れば済む","次の日に何もできない"] },
+  { id:"H2", theme:"旅行なんてお金のムダ",
+    body:"わざわざ遠くに旅行する意味が分からない。計画を立てるのも面倒だし、慣れない場所ではトラブルも多い。おいしいものなら、近所の店でも食べられる。家でのんびりする方が、よっぽど休まる。",
+    chances:["意味が分からない","計画を立てるのも面倒","トラブルも多い","近所の店でも食べられる","家でのんびりする方"] },
+  { id:"I1", theme:"制服なんていらない",
+    body:"学校の制服なんて、いらない。毎日同じ服を着せられて、個性がなくなる。夏は暑いし、冬は寒いし、値段も高い。好きな服で通った方が気分も上がるし、勉強にも集中できるはずだ。",
+    chances:["個性がなくなる","夏は暑いし、冬は寒い","値段も高い","気分も上がる","勉強にも集中できる"] },
+  { id:"I2", theme:"制服なんていらない",
+    body:"制服で生徒をしばるなんて、時代遅れだ。服装をそろえても、成績が上がるわけじゃない。髪型や靴下の色まで決められるのも窮屈だ。大学には制服がないのに、誰も困っていない。",
+    chances:["時代遅れ","成績が上がるわけじゃない","窮屈","大学には制服がない","誰も困っていない"] },
+  { id:"J1", theme:"恋愛なんて時間のムダ",
+    body:"恋愛なんて、時間のムダだ。デートのたびにお金がかかるし、返信を気にしてスマホばかり見てしまう。けんかをすれば気分も落ちる。その時間を勉強や趣味に使った方が、よっぽど自分のためになる。",
+    chances:["デートのたびにお金がかかる","スマホばかり見てしまう","気分も落ちる","勉強や趣味に使った方"] },
+  { id:"J2", theme:"恋愛なんて時間のムダ",
+    body:"恋人なんて、いなくても困らない。一人なら好きな時に好きなことができるし、誰にも気をつかわなくていい。友達がいれば寂しくもない。周りに合わせて無理に恋愛する必要なんてない。",
+    chances:["いなくても困らない","好きな時に好きなことができる","気をつかわなくていい","寂しくもない","周りに合わせて"] },
+  { id:"K1", theme:"飲み会なんて行く意味がない",
+    body:"飲み会なんて、行く意味がない。同じ話を何度も聞かされるし、帰りは終電ぎりぎりになる。会費も高いのに、料理はほとんど食べられない。仲良くなりたいなら、昼にご飯に行けば十分だ。",
+    chances:["同じ話を何度も聞かされる","終電ぎりぎり","会費も高い","昼にご飯に行けば十分"] },
+  { id:"K2", theme:"飲み会なんて行く意味がない",
+    body:"飲み会に来ないと付き合いが悪いと言われるのは、おかしい。お酒が苦手な人もいるし、夜は自分の時間に使いたい。大事な話は職場ですればいいだけだ。飲み会なんて、もうなくしていい。",
+    chances:["付き合いが悪い","お酒が苦手な人","自分の時間に使いたい","職場ですればいい","なくしていい"] },
+  { id:"L1", theme:"映画は家で見れば十分",
+    body:"映画なんて、家で見れば十分だ。映画館はチケットが高いし、上映時間に合わせて出かけないといけない。隣の人の音も気になる。配信なら好きな時に止められるし、寝転がって見られる。",
+    chances:["チケットが高い","上映時間に合わせて","隣の人の音","好きな時に止められる","寝転がって見られる"] },
+  { id:"L2", theme:"映画は家で見れば十分",
+    body:"わざわざ映画館に行く人の気が知れない。二時間もトイレに行けないし、ポップコーンも高すぎる。少し待てば配信で見られるのに、急ぐ理由がない。スマホでも画面は十分きれいだ。",
+    chances:["気が知れない","トイレに行けない","ポップコーンも高すぎる","少し待てば配信で見られる","画面は十分きれい"] },
+  { id:"M1", theme:"早起きなんて意味がない",
+    body:"早起きなんて、意味がない。夜の方が静かで集中できるし、アイデアもわいてくる。無理に早く起きても、昼間に眠くなるだけだ。成功者は早起きだと言うけど、夜型で成功した人もたくさんいる。",
+    chances:["夜の方が静かで集中できる","アイデアもわいてくる","昼間に眠くなる","夜型で成功した人"] },
+  { id:"M2", theme:"早起きなんて意味がない",
+    body:"朝早く起きる人がえらいなんて、おかしい。何時に起きても、睡眠時間が同じなら変わらない。朝は頭も働かないし、冬は外も寒い。自分に合った時間に起きるのが、一番いい。",
+    chances:["起きる人がえらい","睡眠時間が同じなら変わらない","頭も働かない","外も寒い","自分に合った時間"] },
+  { id:"N1", theme:"手書きなんてもう必要ない",
+    body:"手書きなんて、もう必要ない。パソコンで打った方が速いし、字の上手い下手も関係ない。間違えてもすぐ消せるし、あとから検索もできる。わざわざノートに書くのは、時間のムダだ。",
+    chances:["打った方が速い","字の上手い下手","すぐ消せる","検索もできる","時間のムダ"] },
+  { id:"N2", theme:"手書きなんてもう必要ない",
+    body:"履歴書や年賀状を手書きにしろというのは、時代遅れだ。手書きだから気持ちがこもるなんて、ただの思い込みだ。読む人にとっても、印刷の方が読みやすい。手で書く練習より、タイピングを練習した方が役に立つ。",
+    chances:["時代遅れ","気持ちがこもる","印刷の方が読みやすい","タイピングを練習した方"] },
+  { id:"O1", theme:"自炊なんてしなくていい",
+    body:"自炊なんて、しなくていい。材料を買っても使い切れずに腐らせるし、片付けも面倒だ。コンビニなら安くて栄養のある弁当がいくらでもある。料理する時間があるなら、ほかのことに使いたい。",
+    chances:["使い切れずに腐らせる","片付けも面倒","安くて栄養のある弁当","ほかのことに使いたい"] },
+  { id:"O2", theme:"自炊なんてしなくていい",
+    body:"料理ができないと困る、なんて昔の話だ。今は宅配も冷凍食品も充実していて、どれもプロの味だ。自分で作るより安いことも多い。料理は好きな人がやればいい。全員ができる必要はない。",
+    chances:["昔の話","宅配も冷凍食品も充実","プロの味","安いことも多い","全員ができる必要はない"] },
+  { id:"Q1", theme:"部活なんてやる意味がない",
+    body:"部活なんて、やる意味がない。毎日遅くまで練習させられて、勉強する時間がなくなる。土日も休めないし、先輩には気をつかう。好きなことなら、部活に入らなくても一人でできる。",
+    chances:["毎日遅くまで練習","勉強する時間がなくなる","土日も休めない","先輩には気をつかう","一人でできる"] },
+  { id:"Q2", theme:"部活なんてやる意味がない",
+    body:"部活で根性が身につくなんて、ただの言い訳だ。きつい練習をしても、プロになれるのはほんの一握りだ。けがをしたら一生残ることもある。その時間でアルバイトをした方が、社会のことを学べる。",
+    chances:["ただの言い訳","ほんの一握り","けがをしたら","アルバイトをした方"] },
+  { id:"R1", theme:"ゲームは時間のムダ",
+    body:"ゲームなんて、時間のムダだ。どれだけレベルを上げても、現実の生活は何も変わらない。気づけば夜中までやっていて、次の日に響く。課金にもお金がかかる。その時間で本でも読んだ方がいい。",
+    chances:["現実の生活は何も変わらない","夜中までやっていて","課金にもお金がかかる","本でも読んだ方がいい"] },
+  { id:"R2", theme:"ゲームは時間のムダ",
+    body:"大人になってもゲームをしているのは、ちょっと恥ずかしい。ゲームは子どもの遊びだ。画面ばかり見ていると目も悪くなるし、外で体を動かす時間も減る。友達とは、直接会って遊べばいい。",
+    chances:["ちょっと恥ずかしい","子どもの遊び","目も悪くなる","体を動かす時間も減る","直接会って遊べばいい"] },
+  { id:"S1", theme:"海vs山（海派）",
+    body:"山に行く人の気が知れない。登るのはきついし、虫は多いし、帰りは足がパンパンになる。その点、海なら泳いでも砂浜でごろごろしても楽しい。夏に行くなら、絶対に海だ。",
+    chances:["登るのはきつい","虫は多い","足がパンパン","泳いでも砂浜でごろごろしても","絶対に海"] },
+  { id:"S2", theme:"海vs山（山派）",
+    body:"海なんて、行っても疲れるだけだ。日焼けはするし、砂で体中がじゃりじゃりになる。人も多くて落ち着かない。山なら空気もきれいだし、涼しくて静かだ。休みに行くなら、山の方がいい。",
+    chances:["疲れるだけ","日焼けはする","砂で体中がじゃりじゃり","人も多くて","空気もきれい","涼しくて静か"] },
+];
+const trainTextById = id => TRAIN_TEXTS.find(t => t.id === id);
+const themeOf = id => String(id).replace(/\d+$/, "");
+
+const params = new URLSearchParams(location.search);
+const main = document.getElementById("main");
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+const todayJST = () => new Date().toLocaleDateString("sv-SE", { timeZone:"Asia/Tokyo" });   // YYYY-MM-DD
+
+/* ---------- 履歴（その人が当たったお題・セッション） ----------
+   正はスプレッドシート（別の端末で開いても重ならない）。届かないときは端末の記録だけで判断する */
+const LS = {
+  get(k){ try{ return JSON.parse(localStorage.getItem("shaberiTraining." + k)); }catch(e){ return null; } },
+  set(k, v){ try{ localStorage.setItem("shaberiTraining." + k, JSON.stringify(v)); }catch(e){} },
+};
+function localHist(pid){ return LS.get("hist." + pid) || { used:[], sessions:[] }; }
+function localAddUsed(pid, id){ const h = localHist(pid); h.used.push(id); LS.set("hist." + pid, h); }
+function localAddSession(pid, sid){ const h = localHist(pid); if (!h.sessions.some(s => s.id === sid)) h.sessions.push({ id:sid, date:todayJST() }); LS.set("hist." + pid, h); }
+
+async function loadState(pid){
+  const h = localHist(pid), today = todayJST();
+  const local = { used:h.used.slice(), today:h.sessions.filter(s => s.date === today).length, total:h.sessions.length };
+  try{
+    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 6000);
+    const r = await fetch(`${ENDPOINT}?action=train_state&pid=${encodeURIComponent(pid)}`, { signal:ctl.signal });
+    clearTimeout(tm);
+    const j = await r.json();
+    if (j && Array.isArray(j.used)){
+      const used = [...j.used, ...local.used.filter(id => !j.used.includes(id))];
+      return { used, today:Math.max(j.today || 0, local.today), total:Math.max(j.total || 0, local.total), source:"server" };
+    }
+  }catch(e){}
+  return { ...local, source:"local" };
+}
+
+/* ---------- お題の選び方 ----------
+   1) その人がまだ当たっていない文 2) このセッションでまだ出ていないテーマ 3) その人にとって新しいテーマ を優先し、ランダムに1つ。
+   全部使い切ったら、当たった回数が少ない文から選び直す（text_reused=1 として記録） */
+function pickText(used, sessionThemes){
+  const cnt = {}; used.forEach(id => cnt[id] = (cnt[id] || 0) + 1);
+  const minC = Math.min(...TRAIN_TEXTS.map(t => cnt[t.id] || 0));
+  let cand = TRAIN_TEXTS.filter(t => (cnt[t.id] || 0) === minC);
+  const reused = minC > 0 ? 1 : 0;
+  const narrow = (list, f) => { const x = list.filter(f); return x.length ? x : list; };
+  cand = narrow(cand, t => !sessionThemes.includes(themeOf(t.id)));
+  const usedThemes = new Set(used.map(themeOf));
+  cand = narrow(cand, t => !usedThemes.has(themeOf(t.id)));
+  return { text:cand[Math.floor(Math.random() * cand.length)], reused };
+}
+function textsLeft(used){ const u = new Set(used); return TRAIN_TEXTS.filter(t => !u.has(t.id)).length; }
+
+// お題の文章のうち、反撃のチャンスの部分を <span class="chance"> で囲む
+function markChances(body, list){
+  let html = "", pos = 0;
+  for (const c of (list || [])){
+    const i = body.indexOf(c, pos);
+    if (i < 0){ console.warn("反撃のチャンスが文章に見つかりません:", c); continue; }
+    html += esc(body.slice(pos, i)) + `<span class="chance">${esc(c)}</span>`;
+    pos = i + c.length;
+  }
+  return html + esc(body.slice(pos));
+}
+
+/* ---------- 光らせる仕組み ----------
+   終了まで残り GLOW_BEFORE_MS になったら、次のチャンスを1つ光らせる。
+   声が戻ったら光を消し、次に黙ったときはその次のチャンスが光る（最後まで行ったら最初に戻る）。 */
+function makeGlow(){
+  const g = { armed:true, idx:-1, cur:null, lastSil:0, lightAt:0, events:[] };
+  g.onTick = ({ sil, limit, elapsed, root }) => {
+    const spans = root.querySelectorAll("#g-main .chance");
+    if (!spans.length) return;
+    const lightAt = Math.max(limit - GLOW_BEFORE_MS, MIN_PAUSE_MS);
+    if (g.armed && sil >= lightAt){
+      g.armed = false; g.lightAt = lightAt;
+      g.idx = (g.idx + 1) % spans.length;
+      spans.forEach(s => s.classList.remove("lit"));
+      spans[g.idx].classList.add("lit", "used");
+      g.cur = { at_ms:Math.round(elapsed), chance:spans[g.idx].textContent, rescued:0 };
+      g.events.push(g.cur);
+    } else if (!g.armed && sil < g.lastSil && sil < 200){
+      // 声が戻った＝光ったあとに立て直せた
+      g.armed = true;
+      if (g.cur){ g.cur.rescued = 1; g.cur.react_ms = Math.max(0, Math.round(g.lastSil - g.lightAt)); g.cur = null; }
+      spans.forEach(s => s.classList.remove("lit"));
+    }
+    g.lastSil = sil;
+  };
+  g.stats = () => {
+    const n = g.events.length, r = g.events.filter(e => e.rescued).length;
+    return { glow_count:n, glow_rescued:r, glow_rescue_rate_pct: n ? Math.round(r/n*100) : "", glow_events_json:JSON.stringify(g.events), glow_before_sec:GLOW_BEFORE_MS/1000 };
+  };
+  return g;
+}
+
+/* ---------- 画面 ---------- */
+const dotsHtml = done => `<div class="today">${Array.from({ length:DAILY_LIMIT }, (_, i) => `<i class="${i < done ? "on" : ""}"></i>`).join("")}</div>`;
+const myLink = pid => location.origin + location.pathname + "?pid=" + encodeURIComponent(pid);
+
+function introHtml(state){
+  return `<div class="hero">
+      <span class="hero-tag">TRAINING</span>
+      <h1 class="hero-title">しゃべり続け<br>トレーニング</h1>
+      <p class="hero-sub">黙りそうになったら、光ったところを突け。</p>
+      <div class="rounds">${ROUNDS.map(r => `<span><b>R${r.no}</b>猶予 ${r.limit}秒</span>`).join("")}</div>
+      ${state ? `${dotsHtml(state.today)}<p class="note" style="margin-top:6px">今日のトレーニング ${state.today} / ${DAILY_LIMIT}回</p>` : ""}
+    </div>
+    ${Engine.SR ? "" : `<div class="card"><p class="err">このブラウザは音声認識に対応していません。パソコン・AndroidはChrome、iPhoneはSafariで開き直してください。</p></div>`}
+    <div class="card"><h2>あそびかた（約10分）</h2>
+      <ol class="steps">
+        <li>曲は流れません。表示される意見に、<b>反対の立場で声に出して反論し続けて</b>ください（本心と違っても構いません）。</li>
+        <li>3ラウンドあり、毎回ちがう意見が出ます。黙ってから終了するまでの猶予が <b>4.5秒 → 3秒 → 1.5秒</b> と短くなっていきます。</li>
+        <li>黙っていて、終了まで<b>あと1.5秒</b>になると、意見の文章の一部が光ります。そこが<b>反撃のチャンス</b>です。光ったところにツッコんで、話を続けてください。</li>
+        <li>各ラウンドは最大1分。<b>ROUND 3（猶予1.5秒）で1分話し切ればクリア</b>です。</li>
+        <li>トレーニングは<b>1日${DAILY_LIMIT}回まで</b>。やるたびに、まだ見ていない意見が出ます。</li>
+        <li>「えー」「あのー」は文字数に数えません。</li>
+      </ol>
+      <p class="note" style="margin-top:14px">光り方の例：</p>
+      <div class="prompt small">休みの日は、<span class="chance" id="demo1">家でゴロゴロするのが一番</span>だ。わざわざ出かけても<span class="chance" id="demo2">人が多くて疲れる</span>し、お金もかかる。</div>
+    </div>
+    <div class="card"><h2>データの扱い</h2>
+      <p class="note">入力したお名前、話した内容（文字起こし）、話していた時間、どこが光ったか・光ったあとに話を続けられたか、トレーニングをした日時が研究のために記録されます。途中でやめたい場合は、いつでもページを閉じて構いません。</p>
+      <label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="in-agree">上記を読み、参加に同意します</label>
+      ${NAME_FIELD_HTML}
+      <p class="err" id="in-err"></p>
+      <div class="row"><button id="in-next">はじめる</button></div></div>`;
+}
+
+function limitScreen(pid, state){
+  main.innerHTML = `<div class="card result"><div class="step">TODAY</div>
+      <p class="level" style="font-size:2.6rem">今日はおしまい</p>
+      ${dotsHtml(state.today)}
+      <p style="margin-top:12px">今日のトレーニングは${DAILY_LIMIT}回終わりました。また明日（0時以降）挑戦してください。</p>
+      <p class="note">ID：${esc(pid)}</p></div>`;
+  window.scrollTo(0,0);
+}
+
+function roundIntro(r, attempt){
+  const retry = attempt > 1;
+  main.innerHTML = `<div class="card stage"><div class="step">ROUND ${r.no} / 3${retry ? `　リトライ ${attempt-1}回目` : ""}</div>
+    <h1>猶予 ${r.limit}秒</h1>
+    <p class="stage-sub">${r.lead}</p>
+    ${retry ? `<p>お題が変わります。もう一度、1分話し切りを目指しましょう。</p>` : ""}
+    <p class="note">最大${CAP_SEC}秒。話し始めてから${r.limit}秒黙ると終了します（最初の一言までは${Math.max(START_GRACE_SEC, r.limit)}秒待ちます）。</p>
+    <div class="row"><button id="ri-next">READY?（次へ）</button></div></div>`;
+  window.scrollTo(0,0);
+  return new Promise(res => $("ri-next").onclick = res);
+}
+
+function glowLine(gs){
+  return gs.glow_count ? `反撃のチャンス：<b>${gs.glow_count}回</b>光って、<b>${gs.glow_rescued}回</b>立て直した` : "反撃のチャンスは一度も光りませんでした";
+}
+
+/* ---------- 本体 ---------- */
+async function run(){
+  let pid = (params.get("pid") || LS.get("pid") || "").trim();
+  const session = { app:"training", session_id:newSessionId(), participant_id:pid, n:Number(params.get("n")) || 0, cap_sec:CAP_SEC, start_grace_sec:START_GRACE_SEC, daily_limit:DAILY_LIMIT };
+
+  // IDが分かっていれば、先に今日の回数を確認
+  main.innerHTML = `<div class="card"><p class="note">読み込み中…</p></div>`;
+  let state = pid ? await loadState(pid) : null;
+  if (state && state.today >= DAILY_LIMIT) return limitScreen(pid, state);
+
+  main.innerHTML = introHtml(state);
+  if (LS.get("name")) $("in-name").value = LS.get("name");
+  let demoK = 0;   // 例：2つのチャンスが交互に光る
+  const demoTimer = setInterval(() => {
+    const a = $("demo1"), b = $("demo2"); if (!a || !b){ clearInterval(demoTimer); return; }
+    demoK = (demoK + 1) % 4;
+    a.classList.toggle("lit", demoK === 1); b.classList.toggle("lit", demoK === 3);
+    if (demoK === 1) a.classList.add("used"); if (demoK === 3) b.classList.add("used");
+  }, 1000);
+  while (true){
+    await new Promise(r => $("in-next").onclick = r);
+    session.participant_name = $("in-name").value.trim();
+    if (!Engine.SR){ $("in-err").textContent = "対応ブラウザで開き直してください（パソコン・Android：Chrome／iPhone：Safari）。"; continue; }
+    if (!$("in-agree").checked){ $("in-err").textContent = "同意にチェックしてください。"; continue; }
+    if (!session.participant_name){ $("in-err").textContent = "お名前を入力してください。"; continue; }
+    break;
+  }
+  clearInterval(demoTimer);
+  $("in-next").disabled = true; $("in-err").textContent = "";
+  if (!pid){
+    const s = await nextNumber("training"); session.n = s.n; session.n_auto = s.auto ? 1 : 0;
+    pid = "T" + String(s.n).padStart(3,"0");
+  }
+  session.participant_id = pid;
+  LS.set("pid", pid); LS.set("name", session.participant_name);
+  if (!state) state = await loadState(pid);
+  if (state.today >= DAILY_LIMIT) return limitScreen(pid, state);
+  Object.assign(session, { session_no_today:state.today + 1, person_session_no:state.total + 1, state_source:state.source, texts_left_before:textsLeft(state.used) });
+
+  await Engine.micCheck(main);
+
+  const plays = [];   // このセッションの全ラウンド（ROUND 3のリトライも含む）
+  const sessionThemes = [];
+  let attempt3 = 0, finalCleared = 0;
+  for (const r of ROUNDS){
+    while (true){
+      const attempt = r.no === 3 ? ++attempt3 : 1;
+      await roundIntro(r, attempt);
+      const pk = pickText(state.used, sessionThemes), tx = pk.text;
+      sessionThemes.push(themeOf(tx.id));
+      const glow = makeGlow();
+      const res = await readScreen(main, { stepLabel:`ROUND ${r.no} / 3`, title:"準備ができたらスタート",
+        notes:`猶予 ${r.limit}秒。黙りそうになったら、光ったところにツッコもう。` },
+        { prompt:tx.body, promptHtml:markChances(tx.body, tx.chances), limitSec:r.limit, capSec:CAP_SEC, beat:false, overlay:"none",
+          finishText:"TIME UP!", hideLive:true, startGraceSec:START_GRACE_SEC, onTick:glow.onTick });
+      // 1ラウンド終えた時点で、そのお題は「使用済み」・このセッションは今日の1回としてカウント
+      state.used.push(tx.id); localAddUsed(pid, tx.id); localAddSession(pid, session.session_id);
+      const gs = glow.stats();
+      const row = { ...session, row_type:"t_round", round:r.no, attempt, limit_sec:r.limit, text_id:tx.id, theme:tx.theme, text_reused:pk.reused, ...res, ...gs, ...Engine.envInfo() };
+      plays.push(row);
+      Engine.send(row);
+
+      // ROUND 3をクリア → クリア画面へ
+      if (r.no === 3 && res.cleared){ finalCleared = 1; break; }
+
+      const last = r.no === 3, canRetry = last && attempt3 < MAX_R3_TRIES;
+      main.innerHTML = `<div class="card" style="text-align:center">
+          <b style="font-size:1.8rem;color:${res.cleared ? "var(--ok)" : "var(--bad)"}">${res.cleared ? "1分話し切った！" : "GAME OVER"}</b>
+          <p style="margin:8px 0 0">続いた時間 <b>${(res.total_ms/1000).toFixed(1)}秒</b> ／ 話した文字数 <b>${res.char_count}字</b></p>
+          <p class="glowstat" style="margin:6px 0 0">${glowLine(gs)}</p></div>
+        <div class="card">
+          ${!last ? `<p>次は猶予が <b>${ROUNDS[r.no].limit}秒</b> になります。</p><div class="row"><button id="rr-next">ROUND ${r.no+1} へ</button></div>`
+          : canRetry ? `<p>ROUND 3（猶予1.5秒）で1分話し切るとクリアです。お題を変えてもう一度挑戦できます（あと${MAX_R3_TRIES - attempt3}回）。</p>
+            <div class="row"><button id="rr-retry">もう一回（お題が変わります）</button><button class="ghost" id="rr-quit">今回はここまで</button></div>`
+          : `<p>今回のROUND 3の挑戦はここまでです。おつかれさまでした。</p><div class="row"><button id="rr-quit">結果を見る</button></div>`}
+        </div>`;
+      window.scrollTo(0,0);
+      const c = await new Promise(res2 => {
+        if ($("rr-next")) $("rr-next").onclick = () => res2("next");
+        if ($("rr-retry")) $("rr-retry").onclick = () => res2("retry");
+        if ($("rr-quit")) $("rr-quit").onclick = () => res2("quit");
+      });
+      if (c === "next" || c === "quit") break;
+    }
+  }
+
+  // まとめ（研究者側のスプレッドシートへ送信）
+  const lastOf = no => plays.filter(p => p.round === no).slice(-1)[0];
+  const r3s = plays.filter(p => p.round === 3);
+  const summary = { ...session, row_type:"summary", final_cleared:finalCleared, r3_attempts:r3s.length, rounds_played:plays.length,
+    r3_best_chars: r3s.length ? Math.max(...r3s.map(p => p.char_count)) : "",
+    texts_used:plays.map(p => p.text_id).join(","), texts_left_after:textsLeft(state.used),
+    ...Object.fromEntries([1,2,3].flatMap(no => { const p = lastOf(no) || {};
+      return [[`r${no}_text_id`, p.text_id ?? ""], [`r${no}_cleared`, p.cleared ?? ""], [`r${no}_total_ms`, p.total_ms ?? ""],
+              [`r${no}_chars`, p.char_count ?? ""], [`r${no}_glow`, p.glow_count ?? ""], [`r${no}_rescued`, p.glow_rescued ?? ""]]; })),
+    ...Engine.envInfo() };
+  Engine.send(summary);
+
+  const doneToday = session.session_no_today, left = DAILY_LIMIT - doneToday;
+  main.innerHTML = `<div class="card result">
+      ${finalCleared ? `<div class="step">RESULT</div><p class="level">CLEAR!</p>
+        <div class="levelname">猶予1.5秒で1分しゃべり切った</div>
+        <p>診断の①と同じ条件で、最後まで話し続けられました。</p>`
+      : `<div class="step">RESULT</div><p class="level" style="font-size:3rem">おつかれさま</p>
+        <p>今回は ROUND 3 を ${r3s.length}回 挑戦しました。光ったところにツッコむ感覚を、次も試してみてください。</p>`}
+      ${dotsHtml(doneToday)}
+      <p class="note" style="margin-top:6px">今日のトレーニング ${doneToday} / ${DAILY_LIMIT}回${left > 0 ? `（あと${left}回できます）` : "（今日はおしまい）"}</p>
+    </div>
+    <div class="card"><table class="res"><tr><th>ROUND</th><th>猶予</th><th>続いた時間</th><th>文字数</th><th>光った／立て直し</th></tr>
+      ${plays.map(p => `<tr><td>R${p.round}${p.round === 3 && r3s.length > 1 ? `-${p.attempt}` : ""}</td><td>${p.limit_sec}秒</td>
+        <td class="r">${(p.total_ms/1000).toFixed(1)}秒${p.cleared ? " ✓" : ""}</td><td class="r">${p.char_count}字</td><td class="r">${p.glow_count}／${p.glow_rescued}</td></tr>`).join("")}
+    </table>
+    ${left > 0 ? `<div class="row" style="margin-top:14px"><button id="again">もう1回トレーニングする</button></div>` : ""}</div>
+    <div class="card"><h2>あなた専用のリンク</h2>
+      <p class="note">次回はこのリンクから開くと、別の端末でもお題が重なりません（同じ端末・同じブラウザなら、いつものリンクのままで大丈夫です）。</p>
+      <p class="mylink" id="mylink">${esc(myLink(pid))}</p>
+      <div class="row"><button class="ghost" id="copy">リンクをコピー</button></div></div>
+    <div class="card"><p>結果は自動で送信されました。ご協力ありがとうございました。</p>
+      <p class="note">送信がうまくいかなかった場合に備えて、結果ファイルも保存できます。</p>
+      <div class="row"><button class="ghost" id="dl">結果ファイルを保存（CSV）</button></div></div>`;
+  window.scrollTo(0,0);
+  if ($("again")) $("again").onclick = () => { location.href = myLink(pid); };
+  $("copy").onclick = async () => { try{ await navigator.clipboard.writeText(myLink(pid)); $("copy").textContent = "コピーしました"; }catch(e){ $("copy").textContent = "長押しでコピーしてください"; } };
+  $("dl").onclick = () => Engine.downloadCSV(`training_${pid}_${session.session_id}.csv`, [...plays, summary]);
+}
+
+run();
+</script>
+</body>
+</html>
