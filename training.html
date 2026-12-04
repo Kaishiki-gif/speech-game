@@ -33,8 +33,8 @@
    しゃべり続けトレーニング（Lv.0「ラップ赤ちゃん」向け）
    - 曲なしで3ラウンド。お題は毎回ちがう
    - 沈黙で終了するまでの猶予：4.5秒 → 3秒 → 1.5秒（診断①と同じ）
-   - 終了の1.5秒前になるたびに、お題の文章の中の「反撃のチャンス」が1つ光る
-     （ROUND 3 は猶予1.5秒なので、黙った瞬間に光る）
+   - ROUND 1・2：終了の1.5秒前になるたびに、お題の文章の中の「反撃のチャンス」が1つ光る
+   - ROUND 3（猶予1.5秒）はヒントなし（診断①と同じ条件）。記録の「光った回数」などは空欄になる
    - ROUND 3 を1分話し切ったらクリア。未達ならお題を変えてROUND 3に再挑戦できる（MAX_R3_TRIES回まで）
    - 同じ人に何度でも渡せる：その人がこれまでに当たったお題は出さない（スプレッドシートと端末の両方で記録）
    - 1人1日 DAILY_LIMIT 回まで（日本時間の0時で切り替え）
@@ -47,9 +47,9 @@ const MIN_PAUSE_MS = 300;        // これより短い途切れ（息つぎ・�
 const DAILY_LIMIT = 3;           // 1人1日のトレーニング回数
 const MAX_R3_TRIES = 3;          // ROUND 3 の挑戦回数の上限（最初の1回＋リトライ2回）
 const ROUNDS = [
-  { no:1, limit:4.5, lead:"黙っても4.5秒まではセーフ。3秒黙ると、反撃のチャンスが光ります。" },
-  { no:2, limit:3,   lead:"猶予は3秒。1.5秒黙ると、反撃のチャンスが光ります。" },
-  { no:3, limit:1.5, lead:"診断と同じ猶予1.5秒。黙った瞬間に、反撃のチャンスが光ります。1分話し切ればクリア！" },
+  { no:1, limit:4.5, glow:true,  lead:"黙っても4.5秒まではセーフ。3秒黙ると、反撃のチャンスが光ります。" },
+  { no:2, limit:3,   glow:true,  lead:"猶予は3秒。1.5秒黙ると、反撃のチャンスが光ります。" },
+  { no:3, limit:1.5, glow:false, lead:"診断と同じ猶予1.5秒。ここからはヒントなし。自分で反撃のチャンスを見つけて、1分話し切ればクリア！" },
 ];
 
 // トレーニング用のお題（診断のA〜Cとは別。D〜S（Pは練習用なので欠番）の15テーマ×2文＝30本）
@@ -250,7 +250,7 @@ function introHtml(state){
       <span class="hero-tag">TRAINING</span>
       <h1 class="hero-title">しゃべり続け<br>トレーニング</h1>
       <p class="hero-sub">黙りそうになったら、光ったところを突け。</p>
-      <div class="rounds">${ROUNDS.map(r => `<span><b>R${r.no}</b>猶予 ${r.limit}秒</span>`).join("")}</div>
+      <div class="rounds">${ROUNDS.map(r => `<span><b>R${r.no}</b>猶予 ${r.limit}秒${r.glow ? "" : "・ヒントなし"}</span>`).join("")}</div>
       ${state ? `${dotsHtml(state.today)}<p class="note" style="margin-top:6px">今日のトレーニング ${state.today} / ${DAILY_LIMIT}回</p>` : ""}
     </div>
     ${Engine.SR ? "" : `<div class="card"><p class="err">このブラウザは音声認識に対応していません。パソコン・AndroidはChrome、iPhoneはSafariで開き直してください。</p></div>`}
@@ -258,7 +258,7 @@ function introHtml(state){
       <ol class="steps">
         <li>曲は流れません。表示される意見に、<b>反対の立場で声に出して反論し続けて</b>ください（本心と違っても構いません）。</li>
         <li>3ラウンドあり、毎回ちがう意見が出ます。黙ってから終了するまでの猶予が <b>4.5秒 → 3秒 → 1.5秒</b> と短くなっていきます。</li>
-        <li>黙っていて、終了まで<b>あと1.5秒</b>になると、意見の文章の一部が光ります。そこが<b>反撃のチャンス</b>です。光ったところにツッコんで、話を続けてください。</li>
+        <li>黙っていて、終了まで<b>あと1.5秒</b>になると、意見の文章の一部が光ります。そこが<b>反撃のチャンス</b>です。光ったところにツッコんで、話を続けてください（<b>ROUND 3では光りません</b>）。</li>
         <li>各ラウンドは最大1分。<b>ROUND 3（猶予1.5秒）で1分話し切ればクリア</b>です。</li>
         <li>トレーニングは<b>1日${DAILY_LIMIT}回まで</b>。やるたびに、まだ見ていない意見が出ます。</li>
         <li>「えー」「あのー」は文字数に数えません。</li>
@@ -349,14 +349,14 @@ async function run(){
       await roundIntro(r, attempt);
       const pk = pickText(state.used, sessionThemes), tx = pk.text;
       sessionThemes.push(themeOf(tx.id));
-      const glow = makeGlow();
+      const glow = r.glow ? makeGlow() : null;
       const res = await readScreen(main, { stepLabel:`ROUND ${r.no} / 3`, title:"準備ができたらスタート",
-        notes:`猶予 ${r.limit}秒。黙りそうになったら、光ったところにツッコもう。` },
-        { prompt:tx.body, promptHtml:markChances(tx.body, tx.chances), limitSec:r.limit, capSec:CAP_SEC, beat:false, overlay:"none",
-          finishText:"TIME UP!", hideLive:true, startGraceSec:START_GRACE_SEC, onTick:glow.onTick });
+        notes: r.glow ? `猶予 ${r.limit}秒。黙りそうになったら、光ったところにツッコもう。` : `猶予 ${r.limit}秒。ヒントは出ません。` },
+        { prompt:tx.body, promptHtml: r.glow ? markChances(tx.body, tx.chances) : undefined, limitSec:r.limit, capSec:CAP_SEC, beat:false, overlay:"none",
+          finishText:"TIME UP!", hideLive:true, startGraceSec:START_GRACE_SEC, onTick: glow ? glow.onTick : undefined });
       // 1ラウンド終えた時点で、そのお題は「使用済み」・このセッションは今日の1回としてカウント
       state.used.push(tx.id); localAddUsed(pid, tx.id); localAddSession(pid, session.session_id);
-      const gs = glow.stats();
+      const gs = glow ? glow.stats() : { glow_count:"", glow_rescued:"", glow_rescue_rate_pct:"", glow_events_json:"", glow_before_sec:"" };   // ヒントなしの回は空欄
       const row = { ...session, row_type:"t_round", round:r.no, attempt, limit_sec:r.limit, text_id:tx.id, theme:tx.theme, text_reused:pk.reused, ...res, ...gs, ...Engine.envInfo() };
       plays.push(row);
       Engine.send(row);
@@ -368,9 +368,9 @@ async function run(){
       main.innerHTML = `<div class="card" style="text-align:center">
           <b style="font-size:1.8rem;color:${res.cleared ? "var(--ok)" : "var(--bad)"}">${res.cleared ? "1分話し切った！" : "GAME OVER"}</b>
           <p style="margin:8px 0 0">続いた時間 <b>${(res.total_ms/1000).toFixed(1)}秒</b> ／ 話した文字数 <b>${res.char_count}字</b></p>
-          <p class="glowstat" style="margin:6px 0 0">${glowLine(gs)}</p></div>
+          ${r.glow ? `<p class="glowstat" style="margin:6px 0 0">${glowLine(gs)}</p>` : ""}</div>
         <div class="card">
-          ${!last ? `<p>次は猶予が <b>${ROUNDS[r.no].limit}秒</b> になります。</p><div class="row"><button id="rr-next">ROUND ${r.no+1} へ</button></div>`
+          ${!last ? `<p>次は猶予が <b>${ROUNDS[r.no].limit}秒</b> になります。${ROUNDS[r.no].glow ? "" : "<b>ヒントはもう光りません。</b>"}</p><div class="row"><button id="rr-next">ROUND ${r.no+1} へ</button></div>`
           : canRetry ? `<p>ROUND 3（猶予1.5秒）で1分話し切るとクリアです。お題を変えてもう一度挑戦できます（あと${MAX_R3_TRIES - attempt3}回）。</p>
             <div class="row"><button id="rr-retry">もう一回（お題が変わります）</button><button class="ghost" id="rr-quit">今回はここまで</button></div>`
           : `<p>今回のROUND 3の挑戦はここまでです。おつかれさまでした。</p><div class="row"><button id="rr-quit">結果を見る</button></div>`}
@@ -409,7 +409,7 @@ async function run(){
     </div>
     <div class="card"><table class="res"><tr><th>ROUND</th><th>猶予</th><th>続いた時間</th><th>文字数</th><th>光った／立て直し</th></tr>
       ${plays.map(p => `<tr><td>R${p.round}${p.round === 3 && r3s.length > 1 ? `-${p.attempt}` : ""}</td><td>${p.limit_sec}秒</td>
-        <td class="r">${(p.total_ms/1000).toFixed(1)}秒${p.cleared ? " ✓" : ""}</td><td class="r">${p.char_count}字</td><td class="r">${p.glow_count}／${p.glow_rescued}</td></tr>`).join("")}
+        <td class="r">${(p.total_ms/1000).toFixed(1)}秒${p.cleared ? " ✓" : ""}</td><td class="r">${p.char_count}字</td><td class="r">${p.glow_count === "" ? "ヒントなし" : `${p.glow_count}／${p.glow_rescued}`}</td></tr>`).join("")}
     </table>
     ${left > 0 ? `<div class="row" style="margin-top:14px"><button id="again">もう1回トレーニングする</button></div>` : ""}</div>
     <div class="card"><h2>あなた専用のリンク</h2>
