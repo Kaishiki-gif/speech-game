@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ビート相性診断</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+1p:wght@400;700;800&display=swap">
+<link rel="stylesheet" href="style.css?v=20261204b">
+<style>
+/* ビート相性診断 */
+.theme-rap .type-sub{margin:0;font-family:"Dela Gothic One",sans-serif;letter-spacing:.2em;color:var(--cyan)}
+.theme-rap .level.score{font-size:4.4rem;margin:6px 0 0}
+.theme-rap .level.score small{font-size:1.6rem;margin-left:2px}
+.theme-rap .cmp{margin:0 0 16px}
+.theme-rap .cmp-k{font-weight:800;color:#fff;margin-bottom:6px}
+.theme-rap .cmp-row{display:grid;grid-template-columns:52px 1fr 78px 16px;align-items:center;gap:8px;margin:4px 0;font-size:.9rem;color:var(--sub)}
+.theme-rap .cmp-row b{text-align:right;color:#fff;font-variant-numeric:tabular-nums}
+.theme-rap .cmp-row em{font-style:normal;color:var(--accent);font-size:.8rem}
+.theme-rap .cmp-bar{height:12px;background:#24242b;border-radius:6px;overflow:hidden}
+.theme-rap .cmp-bar i{display:block;height:100%;background:#8a8a96;border-radius:6px}
+.theme-rap .cmp-row.b .cmp-bar i{background:var(--accent);box-shadow:0 0 10px rgba(255,230,0,.4)}
+</style>
+</head>
+<body class="theme-rap">
+<div class="wrap" id="main"></div>
+<script src="engine.js?v=20261204b"></script>
+<script>
+/* =========================================================
+   ビート相性診断：曲に「乗れるタイプ」か「乗れないタイプ」か
+   - 曲なし(A)と曲あり(B)を2回ずつ、計4ラウンド（各最大1分）
+   - 順番は参加者番号で ABBA（奇数）／BAAB（偶数）。慣れの効果が A と B に均等にかかる
+   - 曲あり合計 ÷ 曲なし合計 ×100 で判定
+   ========================================================= */
+const BEAT_URL        = "beat.mp3";
+const BEAT_INTRO_SEC  = 4.1;    // ビートのイントロ（スクラッチ）が終わる秒数
+const START_GRACE_SEC = 3;      // 最初の一言までの猶予
+const CAP_SEC         = 60;     // 各ラウンド最大1分
+const PRACTICE_CAP    = 30;     // 練習（記録なし）
+const NORIN_PCT  = 110;         // 曲あり÷曲なし がこれ以上 → 乗れるタイプ
+const NOMARE_PCT = 90;          // これ以下 → 飲まれるタイプ（その間はマイペース）
+const params = new URLSearchParams(location.search);
+const LIMIT_SEC = [1,1.5,2,2.5,3].includes(Number(params.get("limit"))) ? Number(params.get("limit")) : 1.5;
+const main = document.getElementById("main");
+const $ = id => document.getElementById(id);
+
+const ORDERS = { odd:["A","B","B","A"], even:["B","A","A","B"] };
+const ALL_TEXTS = ["A1","B1","C1","A2","B2","C2"];
+const orderFor = n => (n % 2 === 1) ? ORDERS.odd : ORDERS.even;
+function textsFor(n){ const k = (n-1) % 6; return [...ALL_TEXTS.slice(k), ...ALL_TEXTS.slice(0,k)].slice(0,4); }   // 4回とも別の文
+const COND = { A:{ label:"曲なし", beat:false }, B:{ label:"曲あり", beat:true } };
+
+const TYPES = {
+  norin:  { name:"ビートに乗れるタイプ", sub:"BEAT RIDER",
+            msg:"曲が鳴ると言葉が増えるタイプ。ビートを味方にできています。サイファー向きの素質あり。" },
+  mypace: { name:"マイペースタイプ", sub:"MY PACE",
+            msg:"曲があってもなくても、言葉の出方がほとんど変わらないタイプ。ビートに振り回されない安定感があります。" },
+  nomare: { name:"ビートに飲まれるタイプ", sub:"BEAT SHY",
+            msg:"曲なしの方が言葉が出るタイプ。まずは小さめの音量でビートを流しながら話す練習から始めてみよう。" },
+};
+
+/* ---------- 実験者用 ---------- */
+function adminPage(){
+  main.innerHTML = `<h1>実験者用：ビート相性診断</h1>
+    <p class="lead">ふだんは https://kaishiki-gif.github.io/speech-game/beat.html を全員に送れば、番号・順番・お題は自動で割り当てられます。下は参加者番号ごとの割り当ての確認用です。</p>
+    <div class="card"><table class="res">
+      <tr><th>番号</th><th>順番</th><th>お題</th></tr>
+      ${[1,2,3,4,5,6].map(n => `<tr><td>${n}</td><td>${orderFor(n).map(c=>COND[c].label).join(" → ")}</td><td>${textsFor(n).join(" → ")}</td></tr>`).join("")}
+    </table><p class="note" style="margin-top:8px">7人目以降は同じ割り当てをくり返します。</p></div>`;
+}
+
+/* ---------- 本体 ---------- */
+async function run(){
+  const session = { app:"beattype", session_id:newSessionId(), participant_id:params.get("pid") || "", n:Number(params.get("n")) || 0, limit_sec:LIMIT_SEC, cap_sec:CAP_SEC };
+  Engine.setBeat(BEAT_URL);
+
+  main.innerHTML = `<div class="hero">
+      <div class="hero-tag">BEAT CHECK</div>
+      <h1 class="hero-title">ビート相性<br>診断</h1>
+      <p class="hero-sub">あなたは曲に乗れる？ 乗れない？</p>
+      <div class="walls"><span><b>A</b>曲なし×2回</span><span><b>B</b>曲あり×2回</span></div>
+    </div>
+    ${Engine.SR ? "" : `<div class="card"><p class="err">このブラウザは音声認識に対応していません。パソコン・AndroidはChrome、iPhoneはSafariで開き直してください。</p></div>`}
+    <div class="card"><h2>内容（約10分）</h2>
+      <ol class="steps">
+        <li>かんたんなアンケート、マイクとイヤホンの確認、練習1回</li>
+        <li>ラウンド1〜4：表示される意見に対して、<b>反対の立場で</b>声に出して反論し続けます（本心と違っても構いません）。<b>曲なしの回と曲ありの回が2回ずつ</b>あります。</li>
+        <li>各ラウンドは<b>最大1分</b>です。話し始めてから <b>${LIMIT_SEC}秒</b> 黙ると途中終了します（最初の一言までは${START_GRACE_SEC}秒待ちます）。</li>
+        <li>曲ありの回も、ビートに乗る必要はありません。普通に話す感じで大丈夫です。</li>
+        <li><b>「えー」「あのー」は言わないようにしてください。</b>（言っても文字数には数えません）</li>
+        <li>最後に、あなたが「曲に乗れるタイプ」かどうかを表示します。</li>
+      </ol>
+      <h2 style="margin-top:16px">必要なもの</h2>
+      <ul><li>マイク付きの端末（パソコン・Android：Chrome／iPhone：Safari）</li><li><b>イヤホンまたはヘッドホン</b></li><li>声を出せる静かな場所</li></ul>
+      <h2 style="margin-top:16px">データの扱い</h2>
+      <p class="note">入力したお名前、話した内容（文字起こし）、話していた時間、アンケートの回答が研究のために記録されます。途中でやめたい場合は、いつでもページを閉じて構いません。</p>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="in-agree">上記を読み、参加に同意します</label>
+      ${NAME_FIELD_HTML}
+      <p class="err" id="in-err"></p>
+      <div class="row"><button id="in-next">はじめる</button></div></div>`;
+  while (true){
+    await new Promise(r => $("in-next").onclick = r);
+    session.participant_name = $("in-name").value.trim();
+    if (!Engine.SR){ $("in-err").textContent = "対応ブラウザで開き直してください（パソコン・Android：Chrome／iPhone：Safari）。"; continue; }
+    if (!$("in-agree").checked){ $("in-err").textContent = "同意にチェックしてください。"; continue; }
+    if (!session.participant_name){ $("in-err").textContent = "お名前を入力してください。"; continue; }
+    break;
+  }
+  $("in-next").disabled = true; $("in-err").textContent = "";
+  if (!session.n){ const s = await nextNumber("beattype"); session.n = s.n; session.n_auto = s.auto ? 1 : 0; }
+  if (!session.participant_id) session.participant_id = "B" + String(session.n).padStart(3,"0");
+  const order = orderFor(session.n), texts = textsFor(session.n);
+  session["順番"] = order.map(c => COND[c].label).join("→");
+
+  Object.assign(session, await preQuestionnaire(main));
+  await Engine.micCheck(main);
+  Object.assign(session, await Engine.earphoneCheck(main));
+
+  // 練習（曲なし・記録なし）
+  const pr = await readScreen(main, { stepLabel:"PRACTICE", title:"まずは練習です",
+    notes:`操作に慣れるための練習です（記録されません）。${PRACTICE_CAP}秒間、沈黙${LIMIT_SEC}秒で途中終了します。` },
+    { prompt:PRACTICE_TEXT.body, limitSec:LIMIT_SEC, capSec:PRACTICE_CAP, beat:false, overlay:"none", finishText:"TIME UP!", hideLive:true, startGraceSec:START_GRACE_SEC });
+  session.practice_total_ms = pr.total_ms;
+  main.insertAdjacentHTML("beforeend", `<div class="card"><p>練習おわり。次からラウンド1〜4です。</p><div class="row"><button id="pr-next">スタート</button></div></div>`);
+  await new Promise(r => $("pr-next").onclick = r);
+
+  // ラウンド1〜4
+  const rounds = [];
+  for (let i = 0; i < order.length; i++){
+    const c = COND[order[i]], tx = textById(texts[i]);
+    const res = await readScreen(main, { stepLabel:`ROUND ${i+1} / 4　${c.label}`, title: c.beat ? "次は曲ありです" : "次は曲なしです",
+      notes: c.beat ? `スタートと同時に<b>ビートが流れます</b>。ビートに乗る必要はありません。最大1分・沈黙${LIMIT_SEC}秒で途中終了。`
+                    : `ビートは流れません。最大1分・沈黙${LIMIT_SEC}秒で途中終了。` },
+      { prompt:tx.body, limitSec:LIMIT_SEC, capSec:CAP_SEC, beat:c.beat, overlay:"none", finishText:"TIME UP!", hideLive:true,
+        introSec:BEAT_INTRO_SEC, startGraceSec:START_GRACE_SEC });
+    const post = await tensionQuestion(main, `ラウンド${i+1}（${c.label}）`, res,
+      `<b style="font-size:1.4rem">ROUND ${i+1} おわり</b><p class="note" style="margin:6px 0 0">結果は最後にまとめて表示されます。</p>`);
+    const row = { round:i+1, cond:order[i], beat:c.beat ? 1 : 0, text_id:tx.id, theme:tx.theme, ...res, ...post };
+    rounds.push(row);
+    Engine.send({ ...session, row_type:"round", round:i+1, condition:c.label, beat:c.beat ? 1 : 0,
+      text_id:tx.id, theme:tx.theme, ...res, ...post, ...Engine.envInfo() });
+  }
+
+  // 集計
+  const A = rounds.filter(r => r.cond === "A"), B = rounds.filter(r => r.cond === "B");
+  const sum = (arr, k) => arr.reduce((s, r) => s + (Number(r[k]) || 0), 0);
+  const aChars = sum(A, "char_count"), bChars = sum(B, "char_count");
+  const speed = arr => { const v = sum(arr, "voiced_ms") / 1000; return v > 0 ? sum(arr, "char_count") / v : 0; };       // 声が出ている間の速さ（字/秒）
+  const pausePerMin = arr => { const t = sum(arr, "total_ms") / 60000; return t > 0 ? sum(arr, "pause_count_1s") / t : 0; };
+  const avg = (arr, k) => arr.length ? sum(arr, k) / arr.length : 0;
+  const score = aChars > 0 ? Math.round(bChars / aChars * 100) : (bChars > 0 ? 999 : 100);
+  const typeKey = score >= NORIN_PCT ? "norin" : score <= NOMARE_PCT ? "nomare" : "mypace";
+  const T = TYPES[typeKey];
+
+  const summary = { ...session, row_type:"summary",
+    "曲タイプ": T.name, "曲あり÷曲なし(%)": score,
+    "曲なし_合計文字数": aChars, "曲あり_合計文字数": bChars,
+    "曲なし_話す速さ(字/秒)": +speed(A).toFixed(2), "曲あり_話す速さ(字/秒)": +speed(B).toFixed(2),
+    "曲なし_1秒以上の間(回/分)": +pausePerMin(A).toFixed(2), "曲あり_1秒以上の間(回/分)": +pausePerMin(B).toFixed(2),
+    "曲なし_緊張度平均": +avg(A, "tension").toFixed(2), "曲あり_緊張度平均": +avg(B, "tension").toFixed(2),
+    "判定基準": `曲あり÷曲なし ${NORIN_PCT}%以上=乗れる／${NOMARE_PCT}%以下=飲まれる`,
+    ...Object.fromEntries(rounds.map(r => [`R${r.round}_${COND[r.cond].label}_文字数`, r.char_count])),
+    ...Engine.envInfo() };
+  Engine.send(summary);
+
+  // 結果画面
+  const bar = (label, a, b, unit, lowerIsBetter) => {
+    const mx = Math.max(a, b, 0.0001);
+    const better = lowerIsBetter ? (b < a) : (b > a);
+    return `<div class="cmp"><div class="cmp-k">${label}</div>
+      <div class="cmp-row"><span>曲なし</span><div class="cmp-bar"><i style="width:${a/mx*100}%"></i></div><b>${a}${unit}</b></div>
+      <div class="cmp-row b"><span>曲あり</span><div class="cmp-bar"><i style="width:${b/mx*100}%"></i></div><b>${b}${unit}</b>${a !== b ? `<em>${better ? "▲" : "▼"}</em>` : ""}</div></div>`;
+  };
+  main.innerHTML = `<div class="card result"><div class="step">RESULT</div>
+      <p class="type-sub">${T.sub}</p>
+      <p class="levelname">${T.name}</p>
+      <p class="level score">${score}<small>%</small></p>
+      <p class="note" style="margin-top:-6px">曲ありで話せた量（曲なしを100%として）</p>
+      <p style="text-align:center">${T.msg}</p></div>
+    <div class="card">
+      ${bar("話した文字数（1回あたり・2回の平均）", Math.round(aChars/2), Math.round(bChars/2), "字", false)}
+      ${bar("声が出ている間の速さ", +speed(A).toFixed(1), +speed(B).toFixed(1), "字/秒", false)}
+      ${bar("1秒以上の間（1分あたり）", +pausePerMin(A).toFixed(1), +pausePerMin(B).toFixed(1), "回", true)}
+      ${bar("緊張度（1〜5）", +avg(A,"tension").toFixed(1), +avg(B,"tension").toFixed(1), "", true)}
+      <p class="note">▲は曲ありの方が良かった項目、▼は曲なしの方が良かった項目です。</p>
+    </div>
+    <div class="card"><table class="res"><tr><th>ROUND</th><th>条件</th><th>続いた時間</th><th>文字数</th></tr>
+      ${rounds.map(r => `<tr><td>${r.round}</td><td>${COND[r.cond].label}</td><td class="r">${(r.total_ms/1000).toFixed(1)}秒</td><td class="r">${r.char_count}字</td></tr>`).join("")}
+      </table>
+      <p class="note" style="margin-top:8px">曲なし・曲ありを2回ずつ、順番を入れ替えて話してもらっているので、「慣れ」の影響は両方に同じだけかかっています。曲ありが曲なしの${NORIN_PCT}%以上なら「乗れるタイプ」、${NOMARE_PCT}%以下なら「飲まれるタイプ」です。</p></div>
+    <div class="card"><p>結果は自動で送信されました。ご協力ありがとうございました。</p>
+      <div class="row"><button class="ghost" id="dl">結果ファイルを保存（CSV）</button></div></div>`;
+  window.scrollTo(0,0);
+  Engine.sfx(typeKey === "nomare" ? "over" : "clear");
+  $("dl").onclick = () => Engine.downloadCSV(`beat_${session.participant_id}.csv`, [...rounds.map(r => ({ ...session, ...r })), summary]);
+}
+
+if (params.get("admin") === "1") adminPage(); else run();
+</script>
+</body>
+</html>
