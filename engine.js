@@ -270,9 +270,9 @@ const Engine = (() => {
           await sleep(30);
         }
       } else {
-        for (let n = READ_SEC; n > 0; n--){ q(el,"#g-num").textContent = n; if (n <= 3) sfx("count"); await sleep(1000); }
+        for (let n = READ_SEC; n > 0; n--){ q(el,"#g-num").textContent = n; if (n <= 3 && !o.quietCount) sfx("count"); await sleep(1000); }
       }
-      q(el,"#g-num").textContent = "GO!"; q(el,"#g-num").classList.add("go"); sfx("go"); await sleep(250);
+      q(el,"#g-num").textContent = "GO!"; q(el,"#g-num").classList.add("go"); if (!o.quietCount) sfx("go"); await sleep(250);
       R.finals = []; R.interim = "";
       q(el,"#g-count").classList.add("hidden"); q(el,"#g-main").classList.remove("hidden");
       const opp = q(el,"#g-opp"), oppBox = q(el,"#g-oppbox");   // 相手は話している間だけ映し、終わったら消す
@@ -310,12 +310,15 @@ const Engine = (() => {
         q(el,"#g-dot").classList.toggle("on", g.speaking);
         q(el,"#g-state").textContent = g.speaking ? "話しています" : "話し続けて！";
         // トレーニング用フック：沈黙の秒数などを毎フレーム渡す（未指定なら何もしない）
-        if (o.onTick){ try{ o.onTick({ sil, limit:curLimit, elapsed:el2, speaking:g.speaking, started:g.first !== null, root:el }); }catch(e){} }
+        // onTick が "out" を返したら、その場でゲームオーバーにする（ビートゲーム用。返さなければ従来どおり）
+        let ext = null;
+        if (o.onTick){ try{ ext = o.onTick({ sil, limit:curLimit, elapsed:el2, speaking:g.speaking, started:g.first !== null, root:el }); }catch(e){} }
         const rt = q(el,"#g-rectime"); if (rt){ const s = Math.floor(el2/1000); rt.textContent = String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0"); }
 
         let outcome = null, endAt = null;
         let reason = "";
-        if (sil >= curLimit){ outcome = "gameover"; reason = g.first === null ? "no_start" : "silence"; endAt = g.lastVoice + curLimit; }
+        if (ext === "out"){ outcome = "gameover"; reason = "beat_miss"; endAt = t; }
+        else if (sil >= curLimit){ outcome = "gameover"; reason = g.first === null ? "no_start" : "silence"; endAt = g.lastVoice + curLimit; }
         else if (el2 >= capMs){ outcome = "clear"; endAt = start + capMs; }
         if (!outcome) return;
         clearInterval(timer);
