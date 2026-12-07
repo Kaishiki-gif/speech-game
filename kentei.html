@@ -19,8 +19,11 @@
    URL: ?n=参加者番号&pid=参加者ID&limit=沈黙秒（既定2）  （?admin=1 で実験者用）
    ========================================================= */
 const BEAT_URL   = "beat.mp3";   // ビート音源（同じフォルダに置く）
-// レベル判定：①②で一番多く話せた回の文字数で Lv.0〜3（③は「人の壁」の測定用でレベルには使わない）
-const LV_STEPS = [150, 250, 300];   // Lv.1, Lv.2, Lv.3 に必要な文字数
+// レベル判定（前のステージより文字数が増えたら1つ上がる）
+//   Lv.1：②の文字数が①より多い　または ①で250字以上
+//   Lv.2：Lv.1 を満たし、③の文字数が②より多い　または ②で250字以上
+//   250字＝ふつうのスピーチの速さ（1分あたり約250〜300字）の下限
+const SPEECH_CHARS = 250;
 const START_GRACE_SEC = 3;       // GO!から最初の一言までは3秒待つ（話し始めてからは LIMIT_SEC）
 const BEAT_INTRO_SEC = 4.1;      // ビートのイントロ（スクラッチ）が終わる秒数。ここでゲーム開始
 const CAP_SEC    = 60;           // 各テストは最大1分（ラップ1ターン）
@@ -40,10 +43,9 @@ const TESTS = [
   { no:3, key:"t3_face",   name:"③",  title:"曲あり＋傍観者",    beat:true,  overlay:"face", wall:"人の壁" },
 ];
 const LEVELS = [
-  { lv:0, name:"Lv.0　ラップ赤ちゃん", msg:"まずは1分で150字が目標。ひとことで止まらず、思いついたことを続けて口に出そう。" },
-  { lv:1, name:"Lv.1　ラップ初心者", msg:"150字は出せています。次は1分で250字を目指そう。" },
-  { lv:2, name:"Lv.2　ラップかじり", msg:"250字以上出せています。300字を超えればラッパーもどき。" },
-  { lv:3, name:"Lv.3　ラッパーもどき", msg:"1分で300字以上出せました。サイファーに行く準備はできています。" },
+  { lv:0, name:"Lv.0　ラップ赤ちゃん", msg:"曲が流れると、言葉が増えませんでした。まずは曲なしで1分250字（スピーチの速さ）を目指そう。" },
+  { lv:1, name:"Lv.1　ラップ初心者", msg:"曲に乗っても言葉が出せています。次は人に聞かれても言葉を出し続けよう。" },
+  { lv:2, name:"Lv.2　ラップ適正アリ", msg:"曲が流れても、人に聞かれても言葉が出せました。ラップに向いています。" },
 ];
 
 /* ---------- 実験者用 ---------- */
@@ -74,8 +76,19 @@ function adminPage(){
 
 /* ---------- 判定 ---------- */
 const results = {};
-function bestChars(){ return Math.max(0, ...[1,2].filter(n => results[n]).map(n => results[n].char_count)); }
-function levelUpTo3(){ const b = bestChars(); return b >= LV_STEPS[2] ? 3 : b >= LV_STEPS[1] ? 2 : b >= LV_STEPS[0] ? 1 : 0; }
+function bestChars(){ return Math.max(0, ...[1,2,3].filter(n => results[n]).map(n => results[n].char_count)); }
+const charsOf = no => results[no] ? results[no].char_count : null;
+// ステージ prev → next で上がったか（prev で250字以上なら、それだけでOK）
+function stepUp(prev, next){
+  const a = charsOf(prev), b = charsOf(next);
+  if (a !== null && a >= SPEECH_CHARS) return 1;
+  if (a !== null && b !== null && b > a) return 1;
+  return 0;
+}
+function computeLevel(){
+  const up1 = stepUp(1, 2), up2 = stepUp(2, 3);
+  return { level: up1 ? (up2 ? 2 : 1) : 0, lv1_ok: up1, lv2_ok: up2 };
+}
 let BASE_CHARS = null;   // ①の文字数（②③の基準）
 function judge(no, chars){
   if (no === 1){ BASE_CHARS = chars; return { passed: chars >= CHAR_LINE ? 1 : 0, target_chars: CHAR_LINE, ratio_pct: "" }; }
@@ -241,17 +254,19 @@ async function run(){
     await new Promise(r => $("db-next").onclick = r);
   }
 
-  // レベル判定：①②の最高文字数で Lv.0〜3
+  // レベル判定：①→②、②→③で文字数が増えたか（前のステージで250字以上ならOK）
   const best = bestChars();
-  const level = levelUpTo3();
+  const lvRes = computeLevel();
+  const level = lvRes.level;
   const L = LEVELS[level];
   const ratio = no => (results[no] && results[no].ratio_pct !== "") ? results[no].ratio_pct : "";
   // あなたの壁：②③のうち①比が一番低いステージ（100%未満のとき）
   const weak = TESTS.slice(1).filter(t => results[t.no] && ratio(t.no) !== "").sort((a,b) => ratio(a.no) - ratio(b.no))[0];
   const weakWall = weak && ratio(weak.no) < 100 ? weak : null;
   const summary = { ...session, row_type:"summary", level, level_name:L.name,
-    "診断の版":"3ステージ（①曲なし②曲あり③曲＋録画＋傍観者）",
-    level_rule:"①②の最高文字数（150/250/300字）でLv.0〜3", best_chars:best,
+    "診断の版":"3ステージ・レベル3段階（前ステージ比）",
+    level_rule:"Lv1=②>①または①≥250字／Lv2=Lv1かつ（③>②または②≥250字）", best_chars:best,
+    lv1_ok:lvRes.lv1_ok, lv2_ok:lvRes.lv2_ok,
     weakest_wall: weakWall ? weakWall.wall : "なし", weakest_ratio_pct: weakWall ? ratio(weakWall.no) : "",
     char_line:CHAR_LINE, keep_pct:KEEP_PCT,
     ...Object.fromEntries(TESTS.map(t => [`${t.key}_passed`, results[t.no] ? results[t.no].passed : ""])),
@@ -274,8 +289,8 @@ async function run(){
     ${TESTS.map(t => { const r = results[t.no];
       return `<tr><td>${t.name} ${t.title}</td><td>${t.wall}</td>
       <td class="r">${r ? (r.total_ms/1000).toFixed(1)+"秒" : "—"}</td><td class="r">${r ? r.char_count+"字" : "—"}</td><td class="r">${t.no === 1 ? (r ? "100%" : "—") : (ratio(t.no) !== "" ? ratio(t.no)+"%" : "—")}</td></tr>`; }).join("")}
-    </table><p class="note" style="margin-top:8px">レベルは①②で一番多く話せた回の文字数（150字・250字・300字）で決まります。「①比」は①で話した文字数を100%としたときの割合です。</p>
-    ${session.camera_skipped ? `<p class="note" style="margin-top:10px">③はスキップしました（レベルは①②の結果で決まります）。</p>` : ""}
+    </table><p class="note" style="margin-top:8px">レベルは、前のステージより話せた文字数が増えたかで決まります（①→②でLv.1、②→③でLv.2。前のステージで250字＝スピーチの速さ以上ならそれだけでOK）。「①比」は①で話した文字数を100%としたときの割合です。</p>
+    ${session.camera_skipped ? `<p class="note" style="margin-top:10px">③はスキップしました（Lv.2は②で250字以上のときのみ）。</p>` : ""}
     </div>
     <div class="card"><p>結果は自動で送信されました。ご協力ありがとうございました。</p>
       <p class="note">送信がうまくいかなかった場合に備えて、結果ファイルも保存できます。</p>
