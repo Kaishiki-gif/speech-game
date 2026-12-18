@@ -11,7 +11,7 @@
 </head>
 <body class="theme-rap">
 <div class="wrap" id="main"></div>
-<script src="engine.js?v=20261218a"></script>
+<script src="engine.js?v=20261218b"></script>
 <script>
 /* =========================================================
    ラッパー適性診断（旧：フリースタイル初心者検定）
@@ -197,7 +197,8 @@ async function cameraGate(){
 /* ---------- 本体 ---------- */
 async function run(){
   const session = { app:"shindan", session_id:newSessionId(), participant_id:params.get("pid") || "", n:Number(params.get("n")) || 0, limit_sec:LIMIT_SEC, cap_sec:CAP_SEC };
-  Engine.setBeat(BEAT_URL);
+  // 本実験モード：本実験アプリ（一網打尽・音量70）と同じくらいの大きさにする（ラウドネスを測って合わせた値）
+  Engine.setBeat(BEAT_URL, EXP ? { gain: 1.0 } : undefined);
 
   // 説明と同意
   main.innerHTML = `<div class="hero">

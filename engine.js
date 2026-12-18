@@ -147,8 +147,27 @@ const Engine = (() => {
   }
 
   /* ---------- ビート ---------- */
-  function setBeat(url){ st.beatUrl = url; st.beat = new Audio(url); st.beat.loop = true; st.beat.preload = "auto"; st.beat.volume = 0.8; }
-  function startBeat(){ if (!st.beat || !st.beat.paused) return; st.beat.currentTime = 0; st.beat.play().catch(()=>{}); }
+  // opts.gain：ビートを Web Audio の音量（GainNode）で鳴らす（本実験モード用）。iPhone では audio.volume が効かないため。
+  //   指定がなければ今まで通り audio.volume = 0.8
+  function setBeat(url, opts){
+    st.beatUrl = url; st.beat = new Audio(url); st.beat.loop = true; st.beat.preload = "auto"; st.beat.volume = 0.8;
+    st.beatGainVal = opts && typeof opts.gain === "number" ? opts.gain : null; st.beatNode = null;
+  }
+  function beatGraph(){   // 最初の再生（タップの直後）で一度だけ作る
+    if (st.beatGainVal === null || st.beatNode) return;
+    try{
+      const AC = window.AudioContext || window.webkitAudioContext;
+      st.bctx = st.bctx || new AC();
+      const src = st.bctx.createMediaElementSource(st.beat), g = st.bctx.createGain();
+      g.gain.value = st.beatGainVal; st.beat.volume = 1;
+      src.connect(g).connect(st.bctx.destination); st.beatNode = g;
+    }catch(e){ st.beatGainVal = null; }
+  }
+  function startBeat(){
+    if (!st.beat || !st.beat.paused) return;
+    beatGraph(); if (st.bctx && st.bctx.state === "suspended") st.bctx.resume().catch(()=>{});
+    st.beat.currentTime = 0; st.beat.play().catch(()=>{});
+  }
   function stopBeat(){ if (st.beat) st.beat.pause(); }
 
   /* ---------- イヤホン確認画面 ---------- */
