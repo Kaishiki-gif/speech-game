@@ -360,6 +360,7 @@ function expResult(session, summary, lv){
         u.searchParams.set("kentei_pid", session.participant_id);
         u.searchParams.set("kentei_sid", session.session_id);
         u.searchParams.set("kentei_lv", String(lv));
+        if (session.participant_name) u.searchParams.set("kentei_name", session.participant_name);   // 本実験でも同じ苗字を使う
         url = u.href;
       }catch(e){ url = ""; }
     }
