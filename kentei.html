@@ -211,10 +211,11 @@ async function run(){
       <h2 style="margin-top:16px">必要なもの</h2>
       <ul><li>${EXP ? "マイク付きの端末" : "マイクとカメラ付きの端末"}（パソコン・Android：Chrome／iPhone：Safari）</li><li><b>イヤホンまたはヘッドホン</b></li><li>声を出せる静かな場所</li></ul>
       <h2 style="margin-top:16px">データの扱い</h2>
-      <p class="note">入力したお名前、話した内容（文字起こし）、話していた時間、アンケートの回答が研究のために記録されます。<br>
+      <p class="note">入力した${EXP ? "苗字" : "お名前"}、話した内容（文字起こし）、話していた時間、アンケートの回答が研究のために記録されます。<br>
       ${EXP ? "" : "テストの一部ではカメラを使います。実験の性質上、<b>一部の説明は診断の最後に補足します。</b>"}途中でやめたい場合は、いつでもページを閉じて構いません。</p>
       <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="in-agree">上記を読み、参加に同意します</label>
-      ${NAME_FIELD_HTML}
+      ${EXP ? `<label class="f">苗字（ニックネームではなく、苗字を入力してください）</label>
+      <input type="text" id="in-name" placeholder="例：式田" autocomplete="off">` : NAME_FIELD_HTML}
       <p class="err" id="in-err"></p>
       <div class="row"><button id="in-next">はじめる</button></div></div>`;
   while (true){
@@ -222,7 +223,7 @@ async function run(){
     session.participant_name = $("in-name").value.trim();
     if (!Engine.SR){ $("in-err").textContent = "対応ブラウザで開き直してください（パソコン・Android：Chrome／iPhone：Safari）。"; continue; }
     if (!$("in-agree").checked){ $("in-err").textContent = "同意にチェックしてください。"; continue; }
-    if (!session.participant_name){ $("in-err").textContent = "お名前を入力してください。"; continue; }
+    if (!session.participant_name){ $("in-err").textContent = EXP ? "苗字を入力してください。" : "お名前を入力してください。"; continue; }
     break;
   }
   // 通し番号とIDを自動で振る（URLで指定されていればそちらを使う）
