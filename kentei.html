@@ -11,7 +11,7 @@
 </head>
 <body class="theme-rap">
 <div class="wrap" id="main"></div>
-<script src="engine.js?v=20261203a"></script>
+<script src="engine.js?v=20261218a"></script>
 <script>
 /* =========================================================
    ラッパー適性診断（旧：フリースタイル初心者検定）
@@ -56,6 +56,14 @@ function computeNewLevel(){
     new_t2_ratio_pct: c1 > 0 && c2 !== null ? Math.round(c2 / c1 * 100) : "" };
 }
 const STAGES = () => EXP ? TESTS.slice(0, 2) : TESTS;
+// 本実験モード：音声認識が言葉を返さないブラウザ（iPhone の Chrome など）とアプリ内ブラウザでは始めさせない
+function badBrowser(){
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  if (/Instagram|FBAN|FBAV|FB_IAB|FBIOS|\bLine\/|Twitter|MicroMessenger|TikTok|musical_ly|Bytedance|; wv\)|GSA\//i.test(ua) || (ios && !/Safari\//.test(ua)))
+    return `アプリの中のブラウザ（Instagram・LINE・X など）では参加できません。リンクをコピーして、${ios ? "iPhone の「Safari」" : "「Google Chrome」"}で開き直してください。`;
+  if (ios && /CriOS|FxiOS|EdgiOS|OPiOS|YaBrowser/.test(ua)) return "iPhone では「Safari」で開いてください（iPhone の Chrome などでは、話した言葉を聞き取れません）。";
+  return "";
+}
 const main = document.getElementById("main");
 const $ = id => document.getElementById(id);
 
@@ -222,6 +230,7 @@ async function run(){
     await new Promise(r => $("in-next").onclick = r);
     session.participant_name = $("in-name").value.trim();
     if (!Engine.SR){ $("in-err").textContent = "対応ブラウザで開き直してください（パソコン・Android：Chrome／iPhone：Safari）。"; continue; }
+    if (EXP && badBrowser()){ $("in-err").textContent = badBrowser(); continue; }
     if (!$("in-agree").checked){ $("in-err").textContent = "同意にチェックしてください。"; continue; }
     if (!session.participant_name){ $("in-err").textContent = EXP ? "苗字を入力してください。" : "お名前を入力してください。"; continue; }
     break;
@@ -233,7 +242,7 @@ async function run(){
   const textOrder = kenteiTexts(session.n);
 
   Object.assign(session, await preQuestionnaire(main));
-  await Engine.micCheck(main);
+  await Engine.micCheck(main, { requireAsr: EXP });
   Object.assign(session, await Engine.earphoneCheck(main));
 
   // 練習（曲なし・記録なし）

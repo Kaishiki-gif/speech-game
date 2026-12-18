@@ -81,7 +81,8 @@ const Engine = (() => {
   /* ---------- マイク確認画面 ----------
      スマホでは音声認識とマイク音量の同時取得ができない機種があるため、
      確認中に両方を動かし、音量で声を検出できなければ「音声認識で沈黙判定」に切り替える */
-  async function micCheck(el){
+  // opts.requireAsr: 音声認識が実際に言葉を返すまで「次へ」を押せない（本実験モード用。ほかの画面は今まで通り）
+  async function micCheck(el, opts = {}){
     el.innerHTML = `<div class="card"><div class="step">準備</div><h1>マイクの確認</h1>
       <p>「マイクをオンにする」を押して、マイクの使用を<b>許可</b>してください。</p>
       <div class="row" id="mc-startrow"><button id="mc-start">マイクをオンにする</button></div>
@@ -129,7 +130,12 @@ const Engine = (() => {
       q(el,"#mc-lab").textContent = on ? "声を検出中" : "無音";
       if (on) heard++;
       // 音量で声が取れた／または音声認識だけが動いている場合に次へ進める
-      if (calibrated && (heard > 8 || asrHits >= 3)) q(el,"#mc-next").disabled = false;
+      if (opts.requireAsr){
+        if (calibrated && asrHits >= 3) q(el,"#mc-next").disabled = false;
+        else if (calibrated && heard > 40 && !asrHits) q(el,"#mc-err").textContent = "声は届いていますが、言葉が聞き取れていません。iPhoneは「Safari」、パソコン・Androidは「Google Chrome」で開き直してください。";
+        if (asrHits) q(el,"#mc-err").textContent = "";
+      }
+      else if (calibrated && (heard > 8 || asrHits >= 3)) q(el,"#mc-next").disabled = false;
     }, 50);
     st.noiseDb = await measure(2000);
     calibrated = true;
@@ -137,7 +143,7 @@ const Engine = (() => {
     await new Promise(r => q(el,"#mc-next").onclick = r);
     clearInterval(loop);
     asrOn = false; try{ rec && rec.stop(); }catch(e){}
-    st.vadMode = heard > 8 ? "vad" : "asr";
+    st.vadMode = heard > 8 ? "vad" : "asr"; st.asrHits = asrHits;
   }
 
   /* ---------- ビート ---------- */
